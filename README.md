@@ -1,4 +1,16 @@
-> **Bổ sung T03/T06/T09 — Đức + Kha:** thực hiện trong [notebook đánh giá](notebooks/05_duc_kha_evaluation/01_baseline_evaluation.ipynb), gồm kiểm tra đầu vào, hai baseline Random/Nearest-first, fidelity, ground-truth metrics và agreement. Kết quả đầy đủ nằm trong [results/](notebooks/05_duc_kha_evaluation/results/).
+> ## Bản nộp Cuối kỳ — Nhóm 09 (Đề tài C.10)
+>
+> - **Báo cáo cuối kỳ:** [BAO_CAO_CUOI_KY.docx](docs/BAO_CAO_CUOI_KY.docx) · [BAO_CAO_CUOI_KY.md](docs/BAO_CAO_CUOI_KY.md)
+> - **Slide bảo vệ cuối kỳ (12 chính + 4 dự phòng):** [SNA_G09_C10_Cuoi_Ky.pptx](docs/slides_cuoi_ky/SNA_G09_C10_Cuoi_Ky.pptx) · [Nguồn số liệu](docs/slides_cuoi_ky/NOTES.md)
+> - **Phụ lục hỏi–đáp phản biện:** [PHU_LUC_HOI_DAP_PHAN_BIEN.md](docs/PHU_LUC_HOI_DAP_PHAN_BIEN.md) · **Nhật ký giao thức:** [CHANGELOG_PROTOCOL.md](docs/CHANGELOG_PROTOCOL.md)
+> - **Phạm vi cuối kỳ (trả lời FB-1..FB-4):** GCN 2 lớp · 2 tập dữ liệu (BA-Shapes 140 nút test, Cora 100 nút test) · lưới 5 seed GNN × 5 seed explainer (Saliency, GNNExplainer `size_loss=sum`, PGExplainer 3-hop) + 2 baseline (Random, Nearest-First) · đánh giá $\kappa@k$, Fidelity Drop/Inv, Motif AUROC/AP (CI 95% bootstrap, Wilcoxon–Holm), Error Analysis (T1–T5) và D1 Seed-Ensemble.
+> - **Cách tái lập số liệu cuối kỳ:** xem mục **[Kết quả cuối kỳ và cách chạy lại](#kết-quả-cuối-kỳ-và-cách-chạy-lại-pn2-pn3)** và **[Quy trình cuối kỳ của PN1](#quy-trình-cuối-kỳ-của-pn1)** ở cuối trang.
+>
+> *(Các mục 1–4 bên dưới là tư liệu lịch sử từ giai đoạn Giữa kỳ T01–T09 và đề cương ban đầu; GAT và các dataset mở rộng không nằm trong phạm vi thực nghiệm cuối kỳ theo FB-4.)*
+
+---
+
+> **Bổ sung T03/T06/T09 (Giữa kỳ, lịch sử) — Đức + Kha:** thực hiện trong [notebook đánh giá](notebooks/05_duc_kha_evaluation/01_baseline_evaluation.ipynb), gồm kiểm tra đầu vào, hai baseline Random/Nearest-first, fidelity, ground-truth metrics và agreement. Kết quả đầy đủ nằm trong [results/](notebooks/05_duc_kha_evaluation/results/).
 >
 > **[BẢNG SỐ LIỆU MIDTERM T06 — ĐỨC + KHA](docs/BANG_SO_LIEU_MIDTERM_T06_DUC_KHA.md)** tổng hợp fidelity, AUROC, Average Precision, Jaccard, Kendall tau-b, runtime baseline, nhận xét và giới hạn. Đánh giá trên 40 node validation, ngân sách k = 1, 3, 5, 10 và 5 repeat baseline; thu được 2.080 dòng metrics, 6.080 dòng agreement, không ghi nhận lỗi. Báo cáo trình bày mean, SD mẫu và số node hợp lệ; giữ NaN cho metric không xác định. Các bảng T05 bên dưới được giữ làm kết quả lịch sử; sử dụng bảng T06 cho giao thức đánh giá mới. Phần bổ sung không gồm slide.
 
