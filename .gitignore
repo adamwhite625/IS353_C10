@@ -134,6 +134,7 @@ wandb/
 
 # Final experiment inputs, raw edge scores and transient smoke runs.
 /results/smoke/
+/results/repro_run/
 /results/scores/**/*.csv
 /results/test-assets/
 /results/handoff/

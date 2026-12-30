@@ -19,8 +19,11 @@ def protocol():
 
 
 def sha256(path):
+    hasher = hashlib.sha256()
     with Path(path).open('rb') as f:
-        return hashlib.file_digest(f, 'sha256').hexdigest()
+        for chunk in iter(lambda: f.read(65536), b''):
+            hasher.update(chunk)
+    return hasher.hexdigest()
 
 
 def verify_protocol_data(dataset, path):

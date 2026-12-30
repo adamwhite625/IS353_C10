@@ -1,3 +1,5 @@
+> **Tư liệu lưu trữ (bản nháp trước khi hợp nhất):** Bản chính thức có đầy đủ kết quả D1 xem [`docs/BAO_CAO_CUOI_KY.md`](../BAO_CAO_CUOI_KY.md) (Mục 8) và [`docs/BANG_SO_LIEU_D1_SEED_ENSEMBLE.md`](../BANG_SO_LIEU_D1_SEED_ENSEMBLE.md).
+
 ## 8. D1 (Seed-Ensemble) và Tầng B
 
 ### 8.1. D1: Seed-Ensemble
@@ -17,8 +19,7 @@
 
 Theo quy tắc diễn giải đặt trước (Mục 6.3), "D_between_avg cao hơn hẳn D_between" mới cho phép kết luận gộp seed giúp ích. Số liệu chỉ có một trường hợp thỏa điều kiện thống kê (Saliency – GNNExplainer trên BA-Shapes, tăng 0,037). Năm cặp còn lại có CI chứa 0, và mọi $D_{\rm between\_avg}$ của cặp có PGExplainer đều ≤ 0,098 (mốc Random – Random: −0,004 trên BA-Shapes và −0,001 trên Cora, `agreement_summary.csv`). Vì vậy, ngoài một cặp trên BA-Shapes, gộp seed không kéo hai phương pháp lại gần nhau. Đây là bằng chứng gián tiếp về đồng thuận giữa phương pháp, chưa phải Fidelity hay AUROC của bản gộp.
 
-<!-- ĐIỀN KẾT QUẢ D1 -->
-*(Chờ số liệu: Drop@5, Inv@5 và AUROC (BA-Shapes) của giải thích gộp D1 so với giải thích một seed, cùng 140/100 nút test và 5 GNN; nếu có ablation S ∈ {1, 3, 5} thì thêm bảng.)*
+*(Kết quả đầy đủ D1 về Drop@5, Inv@5, AUROC, AP, Precision@5 và độ ổn định đã được hoàn tất và đưa vào Mục 8.1 của [`docs/BAO_CAO_CUOI_KY.md`](../BAO_CAO_CUOI_KY.md) cùng `results/analysis/d1/`.)*
 
 ### 8.2. Tầng B: không thực hiện
 

@@ -626,7 +626,26 @@ def run_part(cfg, g, data, data_sha, nodes, nodes_sha, graph_cache=None, local_c
 # Bước 2: gộp, cross-GNN, tổng hợp, manifest
 # ---------------------------------------------------------------------------
 
-def cross_gnn_rows(cfg, parts_info, nodes):
+def _verify_part_score_files(cfg, g, info):
+    """Nạp lại CSV điểm của g khi aggregate và buộc khớp tuyệt đối với part_manifest.json."""
+    files, file_errors = load_score_files(cfg, g)
+    expected_map = info.get('score_csv_sha256', {})
+    expected_keys = set(expected_map.keys())
+    actual_keys = {f'{m}_e{e}' for (m, e) in files}
+    missing_keys = sorted(expected_keys - actual_keys)
+    extra_keys = sorted(actual_keys - expected_keys)
+    if missing_keys or extra_keys:
+        err_hint = f'; chi tiết lỗi nạp: {file_errors[0]}' if file_errors else ''
+        raise ProvenanceError(
+            f'g={g}: tập CSV không khớp bản ghi phần (thiếu={missing_keys}, thừa={extra_keys}{err_hint})'
+        )
+    for (m, e), f in files.items():
+        if expected_map.get(f'{m}_e{e}') != f.sha:
+            raise ProvenanceError(f'g={g}: CSV {f.path.name} đã đổi kể từ lúc tính phần (sha256 lệch)')
+    return files
+
+
+def cross_gnn_rows(cfg, parts_info, nodes, verified_files=None):
     """(b) CROSS-GNN: cùng (phương pháp, e), mọi cặp g<g', chỉ node hai GNN dự đoán cùng lớp.
 
     Đọc lại CSV điểm (kiểm sha256 so với bản ghi trong phần) và lấy dự đoán từ ``preds.csv``.
@@ -635,10 +654,7 @@ def cross_gnn_rows(cfg, parts_info, nodes):
     gs_by_g, preds = {}, {}
     for g in sorted(parts_info):
         info = parts_info[g]
-        files, _ = load_score_files(cfg, g)
-        for (m, e), f in files.items():
-            if info['score_csv_sha256'].get(f'{m}_e{e}') != f.sha:
-                raise ProvenanceError(f'g={g}: CSV {f.path.name} đã đổi kể từ lúc tính phần (sha256 lệch)')
+        files = verified_files[g] if (verified_files is not None and g in verified_files) else _verify_part_score_files(cfg, g, info)
         p = pd.read_csv(part_dir(cfg, g) / 'preds.csv')
         preds[g] = dict(zip(p.node_id.astype(int), p.pred.astype(int)))
         gs_by_g[g] = GScores(cfg, g, files, nodes, preds[g])
@@ -680,11 +696,13 @@ def cross_gnn_rows(cfg, parts_info, nodes):
 def summarize(cfg, metrics, agree):
     outputs = {}
     if len(metrics):
-        outputs['summary.csv'] = summary(metrics, ['dataset', 'method', 'budget'], METRIC_COLS)
+        outputs['summary.csv'] = summary(
+            metrics, ['dataset', 'method', 'budget'], METRIC_COLS, balance_cols=['g'])
         outputs['summary_by_g.csv'] = summary(metrics, ['dataset', 'g', 'method', 'budget'], METRIC_COLS)
     if len(agree):
         outputs['agreement_summary.csv'] = summary(
-            agree, ['dataset', 'kind', 'method_a', 'method_b', 'budget'], AGREEMENT_COLS)
+            agree, ['dataset', 'kind', 'method_a', 'method_b', 'budget'], AGREEMENT_COLS,
+            balance_cols=['g_a', 'g_b'])
         outputs['agreement_summary_by_g.csv'] = summary(
             agree, ['dataset', 'kind', 'g_a', 'g_b', 'method_a', 'method_b', 'budget'], AGREEMENT_COLS)
     return outputs
@@ -710,9 +728,13 @@ def aggregate(cfg, data_sha, nodes, nodes_sha, run_seconds=None):
         preds.append(pd.read_csv(pdir / 'preds.csv'))
     metrics_df = pd.concat([d for d in metrics if len(d)], ignore_index=True) if any(len(d) for d in metrics) else pd.DataFrame()
     agree_df = pd.concat([d for d in agree if len(d)], ignore_index=True) if any(len(d) for d in agree) else pd.DataFrame()
+    verified_files = {}
+    if not cfg.legacy:
+        for g in gs_list:
+            verified_files[g] = _verify_part_score_files(cfg, g, parts_info[g])
     cross, change = ([], [])
     if not cfg.legacy and len(gs_list) > 1:
-        cross, change = cross_gnn_rows(cfg, parts_info, nodes)
+        cross, change = cross_gnn_rows(cfg, parts_info, nodes, verified_files=verified_files)
         agree_df = pd.concat([agree_df, pd.DataFrame(cross)], ignore_index=True)
     errors_df = pd.concat(errors, ignore_index=True)
     out.mkdir(parents=True, exist_ok=True)
@@ -741,7 +763,8 @@ def aggregate(cfg, data_sha, nodes, nodes_sha, run_seconds=None):
                              for k, v in i['score_csv_sha256'].items()},
         'protocol': {
             'budgets': list(cfg.budgets), 'main_budget': cfg.main_budget,
-            'gnn_seeds': list(gs_list), 'explainer_seeds': list(cfg.explainer_seeds),
+            'gnn_seeds': list(gs_list), 'fixed_gnn_seed': int(cfg.fixed_gnn_seed),
+            'explainer_seeds': list(cfg.explainer_seeds),
             'methods': list(cfg.methods), 'baselines': sorted(BASELINES),
             'baseline_repeat_seeds': list(cfg.baseline_repeats),
             'k_eff': 'min(k, m)',
@@ -799,6 +822,8 @@ def build_parser():
     p.add_argument('--out', type=Path, help='mặc định results/eval/{ds}_test')
     p.add_argument('--budgets', type=int, nargs='+')
     p.add_argument('--gnn-seeds', type=int, nargs='+')
+    p.add_argument('--fixed-gnn-seed', type=int,
+                   help='seed GNN cố định cho đối chứng Saliency e=0,1 (mặc định theo protocol_final.yaml)')
     p.add_argument('--explainer-seeds', type=int, nargs='+')
     p.add_argument('--methods', nargs='+', choices=EXPLAINERS)
     p.add_argument('--split', choices=['test', 'val'], default='test')
@@ -830,6 +855,7 @@ def main(argv=None):
                 nodes_path=a.nodes, out=a.out, nodes_limit=a.nodes_limit, split=a.split,
                 budgets=tuple(a.budgets) if a.budgets else None,
                 gnn_seeds=tuple(a.gnn_seeds) if a.gnn_seeds else None,
+                fixed_gnn_seed=a.fixed_gnn_seed,
                 explainer_seeds=tuple(a.explainer_seeds) if a.explainer_seeds else None,
                 methods=tuple(a.methods) if a.methods else None, device=a.device,
                 local_fidelity=False if (a.full_graph_fidelity or a.legacy_midterm) else None,

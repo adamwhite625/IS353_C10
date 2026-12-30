@@ -22,6 +22,7 @@ Ví dụ:
       --scores-root D:/.../final_scores --eval-root D:/.../final_eval
 """
 import argparse
+import json
 import sys
 import time
 from concurrent.futures import ProcessPoolExecutor
@@ -125,11 +126,48 @@ def _nan_row(**base):
     return {**base, **{c: float('nan') for c in METRICS}}
 
 
+def resolve_dataset_seeds(dataset, checkpoints_dir=None, explicit_seeds=None):
+    """Lấy danh sách seed GNN và fixed_seed cho từng dataset (ưu tiên --gnn-seeds, sau đó selection.json)."""
+    proto = config_from_protocol(dataset)
+    if explicit_seeds:
+        seeds = tuple(int(s) for s in dict.fromkeys(explicit_seeds))
+        fixed = proto.fixed_gnn_seed if proto.fixed_gnn_seed in seeds else seeds[0]
+        return seeds, fixed
+    ckpt_ds_dir = (Path(checkpoints_dir) / dataset) if checkpoints_dir is not None else Path(proto.checkpoints)
+    sel_path = ckpt_ds_dir / 'selection.json'
+    if sel_path.is_file():
+        sel = json.loads(sel_path.read_text(encoding='utf-8'))
+        selected = sel.get('selected_seeds')
+        if isinstance(selected, list) and selected:
+            seeds = tuple(int(s) for s in selected)
+            fixed = sel.get('fixed_seed')
+            if fixed is None or int(fixed) not in seeds:
+                fixed = proto.fixed_gnn_seed if proto.fixed_gnn_seed in seeds else seeds[0]
+            return seeds, int(fixed)
+    return tuple(proto.gnn_seeds), int(proto.fixed_gnn_seed)
+
+
 def process_unit(args):
-    dataset, g, scores_root, eval_root = args
+    if len(args) == 4:
+        dataset, g, scores_root, eval_root = args
+        data_path = nodes_path = checkpoints = gnn_seeds = fixed_gnn_seed = None
+    else:
+        (dataset, g, scores_root, eval_root,
+         data_path, nodes_path, checkpoints, gnn_seeds, fixed_gnn_seed) = args
     torch.set_num_threads(1)
     t0 = time.perf_counter()
-    cfg = config_from_protocol(dataset, scores_root=Path(scores_root), out=Path('.'))
+    overrides = dict(scores_root=Path(scores_root), out=Path('.'))
+    if data_path is not None:
+        overrides['data_path'] = Path(data_path)
+    if nodes_path is not None:
+        overrides['nodes_path'] = Path(nodes_path)
+    if checkpoints is not None:
+        overrides['checkpoints'] = Path(checkpoints)
+    if gnn_seeds is not None:
+        overrides['gnn_seeds'] = tuple(gnn_seeds)
+    if fixed_gnn_seed is not None:
+        overrides['fixed_gnn_seed'] = int(fixed_gnn_seed)
+    cfg = config_from_protocol(dataset, **overrides)
     nodes, nodes_sha = load_nodes(cfg.nodes_path)
     data, data_sha = load_data(cfg)
     mask = data.get(f'{cfg.split}_mask')
@@ -264,16 +302,23 @@ def ci_row(values, seed=SEED):
     return dict(mean=c['estimate'], ci_low=c['ci_low'], ci_high=c['ci_high'], n=c['n'])
 
 
-def load_single(eval_root, dataset):
+def load_single(eval_root, dataset, gnn_seeds=None):
     s = pd.read_csv(Path(eval_root) / f'{dataset}_test' / 'metrics.csv')
     s = s[(s.kind == 'explainer') & s.method.isin(METHODS) & (s.status == 'success')]
+    if gnn_seeds is not None:
+        s = s[s.g.isin(gnn_seeds)]
     return s[['dataset', 'g', 'method', 'explainer_seed', 'node_id', 'budget', *METRICS]]
+
+
+def _active_datasets(frame):
+    present = set(frame.dataset.unique()) if len(frame) else set()
+    return [ds for ds in DATASETS if ds in present]
 
 
 def build_metric_tables(ens, singles):
     """d1_metrics.csv và d1_vs_single_seed.csv. ens/singles: DataFrame theo dataset (đã lọc success)."""
     metrics_rows, vs_rows = [], []
-    for dataset in DATASETS:
+    for dataset in _active_datasets(ens):
         e_df = ens[(ens.dataset == dataset) & (ens.status == 'success')]
         s_df = singles[singles.dataset == dataset]
         family = []
@@ -315,22 +360,30 @@ def build_metric_tables(ens, singles):
     return pd.DataFrame(metrics_rows), vs
 
 
-def build_stability_table(stab, a2_within):
+def build_stability_table(stab, a2_within, fixed_seeds=None):
     rows = []
-    for dataset in DATASETS:
+    for dataset in _active_datasets(stab):
         d = stab[stab.dataset == dataset]
-        for scope, gsel in (('5gnn', None), ('g1000', 1000)):
+        fixed_g = (fixed_seeds or {}).get(dataset, 1000)
+        scope_label = f'g{fixed_g}'
+        for scope, gsel in (('5gnn', None), (scope_label, fixed_g)):
             ds = d if gsel is None else d[d.g == gsel]
+            if ds.empty:
+                continue
             for method in METHODS:
                 for budget in BUDGETS:
                     part = ds[(ds.method == method) & (ds.budget == budget)]
+                    if part.empty:
+                        continue
                     nodes_by = {des: node_means(part[part.design == des], 'kappa') for des, _, _ in DESIGNS}
-                    fam_start = len(rows)
                     for des, sa, sb in DESIGNS:
+                        sub_des = part[part.design == des]
+                        if sub_des.empty:
+                            continue
                         series = nodes_by[des]
                         row = dict(dataset=dataset, scope=scope, method=method, budget=budget, design=des,
                                    size_a=sa, size_b=sb, **ci_row(series.values),
-                                   n_splits=int(part[part.design == des].n_splits.max()))
+                                   n_splits=int(sub_des.n_splits.max()))
                         if des != '1v1':
                             cmp = compare_paired(series.values, nodes_by['1v1'].reindex(series.index).values,
                                                  seed=SEED)
@@ -346,9 +399,13 @@ def build_stability_table(stab, a2_within):
     out['a2_1_I_within'] = np.nan
     a = a2_within[(a2_within.metric == 'kappa')]
     for i, r in out[out.design == '1v1'].iterrows():
-        col = 'I_within_5gnn' if r.scope == '5gnn' else 'I_within_g1000'
+        if r.scope == '5gnn':
+            col = 'I_within_5gnn'
+        else:
+            cand_col = f'I_within_{r.scope}'
+            col = cand_col if cand_col in a.columns else 'I_within_g1000'
         hit = a[(a.dataset == r.dataset) & (a.method == r.method) & (a.budget == r.budget)]
-        if len(hit):
+        if len(hit) and col in hit.columns:
             out.loc[i, 'a2_1_I_within'] = float(hit[col].iloc[0])
     return out
 
@@ -383,8 +440,9 @@ def build_markdown(metrics, vs, stab, recap, sanity, argv_note):
              f'{sanity["max_abs_diff_precision"]:.2e}, AUROC {sanity["max_abs_diff_auc"]:.2e}; '
              f'Fid-@5 (seed e0, {sanity["n_fid_checked"]} cặp) {sanity["max_abs_diff_fid_drop"]:.2e}.\n')
 
+    active_ds = _active_datasets(vs)
     L.append('## 1. Metric tại k = 5: bản gộp so với một seed (trung bình 5 seed)\n')
-    for dataset in DATASETS:
+    for dataset in active_ds:
         L.append(f'### {dataset}\n')
         L.append('| Phương pháp | Metric | Gộp (D1) | Một seed (TB 5 seed) | Gộp − TB | CI 95% hiệu | p_Holm | '
                  'Gộp − tốt nhất | Gộp − tệ nhất |')
@@ -409,7 +467,7 @@ def build_markdown(metrics, vs, stab, recap, sanity, argv_note):
     L.append('## 2. Các budget khác (Gộp − TB một seed)\n')
     L.append('| Dataset | Phương pháp | Metric | k=1 | k=3 | k=5 | k=10 |')
     L.append('|---|---|---|---|---|---|---|')
-    for dataset in DATASETS:
+    for dataset in active_ds:
         for method in METHODS:
             for metric in METRICS:
                 cells = []
@@ -426,7 +484,7 @@ def build_markdown(metrics, vs, stab, recap, sanity, argv_note):
              '2v3 − 1v1 (p_Holm) |')
     L.append('|---|---|---|---|---|---|---|---|')
     s5 = stab[(stab.scope == '5gnn') & (stab.budget == MAIN_BUDGET)]
-    for dataset in DATASETS:
+    for dataset in active_ds:
         for method in METHODS:
             r = s5[(s5.dataset == dataset) & (s5.method == method)].set_index('design')
             L.append(f'| {dataset} | {LABEL[method]} | {fci(r.loc["1v1"])} | {f3(r.loc["1v1"].a2_1_I_within)} | '
@@ -434,9 +492,11 @@ def build_markdown(metrics, vs, stab, recap, sanity, argv_note):
                      f'{r.loc["2v2"].vs_1v1_mean_diff:+.3f} ({f3(r.loc["2v2"].vs_1v1_p_holm)}) | '
                      f'{r.loc["2v3"].vs_1v1_mean_diff:+.3f} ({f3(r.loc["2v3"].vs_1v1_p_holm)}) |')
     L.append('')
+    fixed_scopes = [s for s in stab.scope.unique() if s != '5gnn']
+    fixed_desc = ', '.join(f'g={s[1:]}' if s.startswith('g') else s for s in fixed_scopes) or 'seed cố định'
     L.append('Chỉ có 5 seed nên không có hai bản gộp 5 seed rời nhau: 2v2 dùng 4 seed, 2v3 dùng đủ 5 seed '
              '(nhưng hai nhóm khác kích cỡ). Ablation S=5 chưa chạy (cần seed 5–9). '
-             'Bảng đầy đủ các k và g=1000: `d1_stability.csv`.\n')
+             f'Bảng đầy đủ các k và {fixed_desc}: `d1_stability.csv`.\n')
 
     L.append('## 4. Bằng chứng bổ sung D_between_avg (A2, κ@5, từ `a2_2_between.csv`)\n')
     L.append('| Dataset | Cặp phương pháp | D_between (từng seed) | D_between_avg (sau gộp seed) |')
@@ -453,9 +513,10 @@ def build_markdown(metrics, vs, stab, recap, sanity, argv_note):
 
 
 def interpretation(vs, stab, recap):
+    active_ds = _active_datasets(vs)
     main = vs[(vs.budget == MAIN_BUDGET) & (vs.reference == 'single_mean')]
     out = []
-    for dataset in DATASETS:
+    for dataset in active_ds:
         d = main[main.dataset == dataset]
         pos = d[(d.better_for_ensemble) & (d.p_holm < 0.05)]
         neg = d[(~d.better_for_ensemble) & (d.p_holm < 0.05) & (d.mean_diff != 0)]
@@ -468,17 +529,20 @@ def interpretation(vs, stab, recap):
                    + (' Kém hơn: ' + ', '.join(f'{LABEL[r.method]} {METRIC_LABEL[r.metric]} ({r.mean_diff:+.3f})'
                                               for _, r in neg.iterrows()) if len(neg) else ''))
     sig = main[(main.p_holm < 0.05)]
+    nonsig = main[~(main.p_holm < 0.05)]
     if len(sig):
+        nonsig_note = (f'Các hiệu còn lại đều trong khoảng ±{nonsig.mean_diff.abs().max():.3f}.'
+                       if len(nonsig) else 'Không còn hiệu không có ý nghĩa ở k=5.')
         out.append(f'- Độ lớn: mọi hiệu có ý nghĩa ở k=5 đều nhỏ (|Gộp − TB| lớn nhất = {sig.mean_diff.abs().max():.3f} '
                    f'trên thang metric 0–1); ý nghĩa thống kê không đồng nghĩa lợi ích thực tế đáng kể. '
-                   f'Các hiệu còn lại đều trong khoảng ±{main[~(main.p_holm < 0.05)].mean_diff.abs().max():.3f}.')
+                   f'{nonsig_note}')
     best = vs[(vs.budget == MAIN_BUDGET) & (vs.reference == 'single_best')]
     n_beat = int(((best.better_for_ensemble) & (best.p_holm < 0.05)).sum())
     n_lose = int(((~best.better_for_ensemble) & (best.p_holm < 0.05) & (best.mean_diff != 0)).sum())
     out.append(f'- So với seed đơn tốt nhất (chọn hậu nghiệm, k=5): D1 thắng có ý nghĩa {n_beat}/{len(best)}, '
                f'thua có ý nghĩa {n_lose}/{len(best)}; phần còn lại không phân biệt được.')
     s5 = stab[(stab.scope == '5gnn') & (stab.budget == MAIN_BUDGET)]
-    for dataset in DATASETS:
+    for dataset in active_ds:
         parts = []
         for method in METHODS:
             r = s5[(s5.dataset == dataset) & (s5.method == method)].set_index('design')
@@ -514,22 +578,45 @@ def main(argv=None):
     p.add_argument('--eval-root', type=Path, required=True,
                    help='thư mục chứa {ds}_test/metrics.csv của bộ đánh giá chính')
     p.add_argument('--a2-dir', type=Path, default=ROOT / 'results' / 'analysis' / 'a2')
+    p.add_argument('--data-root', type=Path, default=None,
+                   help='thư mục gốc chứa {ds}/data.pt (mặc định data/)')
+    p.add_argument('--nodes-root', type=Path, default=None,
+                   help='thư mục gốc chứa {ds}/test_nodes.json (mặc định data/)')
+    p.add_argument('--checkpoints-dir', type=Path, default=None,
+                   help='thư mục gốc chứa {ds}/gcn_s{g}.pt và selection.json (mặc định results/checkpoints/)')
+    p.add_argument('--gnn-seeds', type=int, nargs='+', default=None,
+                   help='danh sách seed GNN tùy chọn (mặc định lấy từ selection.json của từng dataset hoặc protocol)')
     p.add_argument('--out', type=Path, default=ROOT / 'results' / 'analysis' / 'd1')
     p.add_argument('--doc', type=Path, default=ROOT / 'docs' / 'BANG_SO_LIEU_D1_SEED_ENSEMBLE.md')
     p.add_argument('--workers', type=int, default=4)
     p.add_argument('--datasets', nargs='+', default=DATASETS, choices=DATASETS)
     a = p.parse_args(argv)
     t0 = time.perf_counter()
-    gseeds = list(config_from_protocol('bashapes').gnn_seeds)
-    units = [(ds, g, str(a.scores_root), str(a.eval_root)) for ds in a.datasets for g in gseeds]
-    with ProcessPoolExecutor(max_workers=max(1, a.workers)) as ex:
-        results = list(ex.map(process_unit, units))
+    ds_seeds = {}
+    fixed_seeds = {}
+    units = []
+    for ds in a.datasets:
+        seeds_ds, fixed_ds = resolve_dataset_seeds(ds, checkpoints_dir=a.checkpoints_dir,
+                                                   explicit_seeds=a.gnn_seeds)
+        ds_seeds[ds] = seeds_ds
+        fixed_seeds[ds] = fixed_ds
+        data_p = str(a.data_root / ds / 'data.pt') if a.data_root is not None else None
+        nodes_p = str(a.nodes_root / ds / 'test_nodes.json') if a.nodes_root is not None else None
+        ckpt_p = str(a.checkpoints_dir / ds) if a.checkpoints_dir is not None else None
+        for g in seeds_ds:
+            units.append((ds, g, str(a.scores_root), str(a.eval_root),
+                          data_p, nodes_p, ckpt_p, seeds_ds, fixed_ds))
+    if a.workers <= 1 or len(units) <= 1:
+        results = [process_unit(u) for u in units]
+    else:
+        with ProcessPoolExecutor(max_workers=a.workers) as ex:
+            results = list(ex.map(process_unit, units))
     for r in results:
         print(f"{r['dataset']} g={r['g']}: {r['seconds']}s sanity={r['sanity']}", flush=True)
 
     ens = pd.DataFrame([row for r in results for row in r['metrics']])
     stab = pd.DataFrame([row for r in results for row in r['stability']])
-    singles = pd.concat([load_single(a.eval_root, ds) for ds in a.datasets], ignore_index=True)
+    singles = pd.concat([load_single(a.eval_root, ds, gnn_seeds=ds_seeds[ds]) for ds in a.datasets], ignore_index=True)
     sanity = dict(n_checked=sum(r['sanity']['n_checked'] for r in results),
                   n_tie_seed_mismatch=sum(r['sanity']['n_tie_seed_mismatch'] for r in results),
                   n_fid_checked=sum(r['sanity']['n_fid_checked'] for r in results),
@@ -541,7 +628,7 @@ def main(argv=None):
 
     metrics_tbl, vs_tbl = build_metric_tables(ens, singles)
     a2_within = pd.read_csv(a.a2_dir / 'a2_1_within_cross_gnn.csv')
-    stab_tbl = build_stability_table(stab, a2_within)
+    stab_tbl = build_stability_table(stab, a2_within, fixed_seeds=fixed_seeds)
     a2_between = pd.read_csv(a.a2_dir / 'a2_2_between.csv')
     recap = (a2_between[(a2_between.budget == MAIN_BUDGET) & (a2_between.metric == 'kappa')
                         & a2_between.dataset.isin(a.datasets)]

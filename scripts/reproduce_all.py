@@ -1,6 +1,7 @@
 """Orchestrate the final protocol, or smoke-test the complete data-to-metric path."""
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -51,9 +52,12 @@ def smoke_dataset(dataset, data_root, output, spec):
     rows = []
     for method in spec['methods']:
         explainer = get_explainer(method, **({'trained_model': pg} if method == 'pgexplainer' else {}))
+        method_cfg = {**configs[method], 'epochs': 2}
+        if method == 'gnnexplainer':
+            method_cfg['size_loss_mode'] = 'sum'
         for node, candidate in candidates.items():
             res = explainer.explain(model, data, node, int(prediction[node]), candidate,
-                                    config={**configs[method], 'epochs': 2}, seed=0)
+                                    config=method_cfg, seed=0)
             if res.status != 'success' or res.edge_ids != candidate.edge_ids:
                 raise RuntimeError(f'{dataset}/{method}/{node}: {res.status}: {res.error_message}')
             scores = validate_scores(res.scores, candidate.num_candidate_edges)
@@ -99,77 +103,210 @@ def smoke_dataset(dataset, data_root, output, spec):
 
 
 def run_script(name, *args):
+    env = os.environ.copy()
+    src_dir = str(PROJECT_ROOT / 'src')
+    prev = env.get('PYTHONPATH', '')
+    parts = [p for p in prev.split(os.pathsep) if p]
+    if src_dir not in parts:
+        env['PYTHONPATH'] = os.pathsep.join([src_dir, *parts]) if parts else src_dir
+    threads = str(protocol().get('torch_threads', 2))
+    env.setdefault('OMP_NUM_THREADS', threads)
+    env.setdefault('MKL_NUM_THREADS', threads)
     subprocess.run([sys.executable, f'scripts/{name}.py', *map(str, args)],
-                   cwd=PROJECT_ROOT, check=True)
+                   cwd=PROJECT_ROOT, env=env, check=True)
 
 
-def run_full(data_root, spec):
+def resolve_source_data(dataset, *, explicit_file=None, data_root=None):
+    """Locate archived data.pt read-only without mutating the source directory."""
+    if explicit_file is not None:
+        return explicit_file
+    candidates = []
+    if data_root is not None:
+        candidates.append(data_root / dataset / 'data.pt')
+    candidates.extend([
+        PROJECT_ROOT / 'results/data' / dataset / 'data.pt',
+        PROJECT_ROOT / 'data' / dataset / 'data.pt',
+    ])
+    for cand in candidates:
+        if cand.is_file():
+            return cand
+    return None
+
+
+FROZEN_OUTPUT_SUBDIRS = ('data', 'nodes', 'checkpoints', 'scores', 'eval', 'analysis', 'figures')
+
+
+def _is_same_or_child(path: Path, parent: Path) -> bool:
+    try:
+        path.resolve().relative_to(parent.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def assert_isolated_output_root(out_base: Path) -> Path:
+    """Reject any output root that could overwrite frozen repo data, checkpoints, eval, or docs."""
+    resolved = out_base.resolve()
+    root_res = PROJECT_ROOT.resolve()
+    frozen_exact = (root_res, (root_res / 'results').resolve())
+    frozen_trees = tuple(
+        (root_res / rel).resolve()
+        for rel in (
+            'data',
+            'configs',
+            'docs',
+            'submission_midterm2',
+            'results/data',
+            'results/checkpoints',
+            'results/scores',
+            'results/eval',
+            'results/analysis',
+        )
+    )
+    if resolved in frozen_exact:
+        raise ValueError(
+            f'Refusing --out-root={resolved}: collides with frozen repository root/results. '
+            f'Use an isolated directory such as results/repro_run or a path outside the repo.'
+        )
+    for tree in frozen_trees:
+        if _is_same_or_child(resolved, tree):
+            raise ValueError(
+                f'Refusing --out-root={resolved}: overlaps frozen directory {tree}. '
+                f'Use an isolated directory such as results/repro_run.'
+            )
+    for sub in FROZEN_OUTPUT_SUBDIRS:
+        sub_path = (resolved / sub).resolve()
+        for tree in frozen_trees:
+            if _is_same_or_child(sub_path, tree) or _is_same_or_child(tree, sub_path):
+                raise ValueError(
+                    f'Refusing --out-root={resolved}: generated subdir {sub_path} overlaps frozen {tree}.'
+                )
+    return resolved
+
+
+def run_full(data_root, spec, out_root=None):
     """Chuỗi đầy đủ cuối kỳ, đúng các lệnh đã dùng cho kết quả báo cáo (README, mục "Kết quả cuối kỳ").
 
-    Ghi điểm vào ``results/scores`` (CSV bị Git bỏ qua), đánh giá vào ``results/eval``, phân tích vào
-    ``results/analysis``. Chạy trên CPU; nên đặt OMP_NUM_THREADS=2 để PGExplainer tái lập đúng điểm.
+    Ghi toàn bộ đầu ra (data copy, node lists, checkpoints, scores, eval, analysis, figures)
+    vào thư mục riêng (mặc định ``results/repro_run``) để không ghi đè bất kỳ tệp đóng băng nào
+    trong ``data/``, ``results/``, hay ``docs/figures/final/``. Chạy trên CPU với 2 luồng.
     """
-    required = ['run_explainers', 'check_scores', 'evaluate', 'analyze_variance', 'error_analysis',
-                'summarize_main_results', 'analyze_ensemble']
+    required = ['run_explainers', 'check_scores', 'evaluate', 'analyze_variance',
+                'analyze_degree_mechanisms', 'error_analysis', 'summarize_main_results',
+                'analyze_ensemble']
     missing = [f'scripts/{name}.py' for name in required
                if not (PROJECT_ROOT / f'scripts/{name}.py').is_file()]
     if missing:
         raise SystemExit('Missing entry points: ' + ', '.join(missing))
+    out_base = assert_isolated_output_root(out_root or (PROJECT_ROOT / 'results/repro_run'))
+    nodes_root = out_base / 'nodes'
+    ckpt_root = out_base / 'checkpoints'
+    scores_root = out_base / 'scores'
+    eval_root = out_base / 'eval'
+    analysis_root = out_base / 'analysis'
+    figures_root = out_base / 'figures'
     seeds = {}
     for dataset in spec['dataset_order']:
-        run_script('make_node_lists', '--datasets', dataset, '--data-root', data_root)
-        seeds[dataset] = train_dataset(dataset, data_root, Path('results/checkpoints'), spec['gnn_seeds'])
-    scores_root = Path('results/scores')
-    eval_root = Path('results/eval')
+        run_script('make_node_lists', '--datasets', dataset,
+                   '--data-root', data_root, '--output', nodes_root)
+        seeds[dataset] = train_dataset(dataset, data_root, ckpt_root, spec['gnn_seeds'])
     for dataset in spec['dataset_order']:
+        primary_seed = spec['fixed_gnn_seed'] if spec['fixed_gnn_seed'] in seeds[dataset] else seeds[dataset][0]
+        nodes_file = nodes_root / dataset / 'test_nodes.json'
         # Một lượt cho mỗi seed GNN để run_log.json của từng checkpoint chứa đủ ba phương pháp.
         for g in seeds[dataset]:
             run_script('run_explainers', '--dataset', dataset, '--split', 'test',
-                       '--nodes-file', Path('data') / dataset / 'test_nodes.json',
+                       '--data-dir', data_root,
+                       '--checkpoints-dir', ckpt_root,
+                       '--nodes-file', nodes_file,
                        '--gnn-seeds', g, '--explainer-seeds', *spec['explainer_seeds'],
                        '--methods', *spec['methods'], '--protocol-saliency',
-                       '--primary-gnn-seed', spec['fixed_gnn_seed'],
-                       '--gnn-size-loss-mode', 'sum', '--device', 'cpu', '--resume')
-        run_script('check_scores', scores_root / dataset)
+                       '--primary-gnn-seed', primary_seed,
+                       '--gnn-size-loss-mode', 'sum', '--device', 'cpu',
+                       '--out-dir', scores_root, '--resume')
+        run_script('check_scores', scores_root / dataset,
+                   '--checkpoints-dir', ckpt_root,
+                   '--data-dir', data_root,
+                   '--expected-nodes-file', nodes_file)
         out = eval_root / f'{dataset}_test'
         for g in seeds[dataset]:
-            run_script('evaluate', '--dataset', dataset, '--scores-root', scores_root,
-                       '--out', out, '--gnn-seeds', g, '--parts-only')
-        run_script('evaluate', '--dataset', dataset, '--scores-root', scores_root, '--out', out,
-                   '--gnn-seeds', *seeds[dataset], '--aggregate')
-    run_script('analyze_variance', '--eval-root', eval_root, '--out', 'results/analysis/a2')
-    run_script('summarize_main_results', '--eval-root', eval_root, '--out', 'results/analysis/main')
-    run_script('analyze_ensemble', '--scores-root', scores_root, '--eval-root', eval_root)
-    run_script('error_analysis', '--scores', scores_root / 'bashapes',
-               '--t2-t3', 'results/analysis/a3_t2_t3/t2_t3_by_node.csv', '--out', 'results/analysis/a3_final')
+            run_script('evaluate', '--dataset', dataset,
+                       '--data', data_root / dataset / 'data.pt',
+                       '--nodes', nodes_file,
+                       '--checkpoints', ckpt_root / dataset,
+                       '--scores-root', scores_root, '--out', out,
+                       '--gnn-seeds', g, '--fixed-gnn-seed', primary_seed, '--parts-only')
+        run_script('evaluate', '--dataset', dataset,
+                   '--data', data_root / dataset / 'data.pt',
+                   '--nodes', nodes_file,
+                   '--checkpoints', ckpt_root / dataset,
+                   '--scores-root', scores_root, '--out', out,
+                   '--gnn-seeds', *seeds[dataset], '--fixed-gnn-seed', primary_seed, '--aggregate')
+    bashapes_nodes = nodes_root / 'bashapes/test_nodes.json'
+    run_script('analyze_degree_mechanisms',
+               '--data', data_root / 'bashapes/data.pt',
+               '--nodes', bashapes_nodes,
+               '--checkpoints', ckpt_root / 'bashapes',
+               '--out', analysis_root / 'a3_t2_t3')
+    run_script('analyze_variance', '--eval-root', eval_root,
+               '--out', analysis_root / 'a2', '--figures', figures_root)
+    run_script('summarize_main_results', '--eval-root', eval_root, '--out', analysis_root / 'main')
+    run_script('analyze_ensemble',
+               '--scores-root', scores_root,
+               '--eval-root', eval_root,
+               '--a2-dir', analysis_root / 'a2',
+               '--data-root', data_root,
+               '--nodes-root', nodes_root,
+               '--checkpoints-dir', ckpt_root,
+               '--out', analysis_root / 'd1',
+               '--doc', analysis_root / 'd1/D1_SUMMARY.md')
+    run_script('error_analysis',
+               '--data', data_root / 'bashapes/data.pt',
+               '--nodes', bashapes_nodes,
+               '--checkpoints', ckpt_root / 'bashapes',
+               '--scores', scores_root / 'bashapes',
+               '--t2-t3', analysis_root / 'a3_t2_t3/t2_t3_by_node.csv',
+               '--out', analysis_root / 'a3_final')
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--smoke', action='store_true')
-    parser.add_argument('--data-root', type=Path)
+    parser.add_argument('--data-root', type=Path,
+                        help='Read-only source directory containing {dataset}/data.pt')
+    parser.add_argument('--out-root', type=Path,
+                        help='Isolated output root for full reproduction (default: results/repro_run)')
     parser.add_argument('--bashapes-data', type=Path)
     parser.add_argument('--cora-data', type=Path)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     spec = protocol()
     if args.smoke:
         smoke_root = PROJECT_ROOT / 'results/smoke'
         smoke_root.mkdir(parents=True, exist_ok=True)
         output = Path(mkdtemp(prefix='run-', dir=smoke_root))
-        data_root = args.data_root or output / 'data'
-        local = PROJECT_ROOT / 'results/data'
-        sources = {}
-        for ds in spec['dataset_order']:
-            path = local / ds / 'data.pt'
-            sources[f'{ds}_data'] = getattr(args, f'{ds}_data') or (path if path.exists() else None)
-        prepare(data_root, **sources)
+        # Always stage into the isolated smoke directory; never write provenance.json into --data-root.
+        staged_data_root = output / 'data'
+        sources = {
+            f'{ds}_data': resolve_source_data(
+                ds, explicit_file=getattr(args, f'{ds}_data'), data_root=args.data_root
+            )
+            for ds in spec['dataset_order']
+        }
+        prepare(staged_data_root, **sources)
         for dataset in spec['dataset_order']:
-            smoke_dataset(dataset, data_root, output, spec)
+            smoke_dataset(dataset, staged_data_root, output, spec)
         print(f'Smoke results: {output}')
     else:
-        data_root = args.data_root or PROJECT_ROOT / 'results/data'
-        prepare(data_root, bashapes_data=args.bashapes_data, cora_data=args.cora_data)
-        run_full(data_root.resolve(), spec)
+        out_base = assert_isolated_output_root(args.out_root or (PROJECT_ROOT / 'results/repro_run'))
+        staged_data_root = out_base / 'data'
+        sources = {
+            f'{ds}_data': resolve_source_data(
+                ds, explicit_file=getattr(args, f'{ds}_data'), data_root=args.data_root
+            )
+            for ds in spec['dataset_order']
+        }
+        prepare(staged_data_root, **sources)
+        run_full(staged_data_root, spec, out_root=out_base)
 
 
 if __name__ == '__main__':

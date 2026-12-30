@@ -39,9 +39,10 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
+from sna.core.provenance import protocol
 from sna.data.candidate_edges import extract_candidate_edges
 from sna.explainers.gnnexplainer import GNNExplainer
-from sna.explainers.pgexplainer import PGExplainer, PGExplainerModel
+from sna.explainers.pgexplainer import PGExplainer, PGExplainerModel, resolve_pg_regularizers
 from sna.explainers.saliency import SaliencyExplainer
 from sna.models.gcn import GCN
 
@@ -159,6 +160,14 @@ def sha256_file(path: pathlib.Path) -> str:
         for chunk in iter(lambda: f.read(1024 * 1024), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def sha256_line_ending_variants(path: pathlib.Path) -> set[str]:
+    """Return SHA-256 digests of raw, LF-normalized, and CRLF-normalized bytes for text files."""
+    raw = path.read_bytes()
+    lf = raw.replace(b"\r\n", b"\n")
+    crlf = lf.replace(b"\n", b"\r\n")
+    return {hashlib.sha256(b).hexdigest() for b in (raw, lf, crlf)}
 
 
 def set_global_seed(seed: int) -> None:
@@ -552,6 +561,15 @@ def _validate_resumable_csv(
         )
 
     if recorded_hp is not None and not _hyperparams_equal(recorded_hp, expected_hp):
+        if method == "pgexplainer" and (
+            "coeff_size" not in recorded_hp or "coeff_ent" not in recorded_hp
+        ):
+            raise ValueError(
+                f"Cannot --resume {csv_path}: legacy run_log.json lacks recorded PGExplainer "
+                f"'coeff_size'/'coeff_ent' ({recorded_hp} != current {expected_hp}). "
+                f"Legacy regularization parameters cannot be verified; use a fresh --out-dir "
+                f"or omit --resume to regenerate cleanly."
+            )
         raise ValueError(
             f"Cannot --resume {csv_path}: existing {method} hyperparams {recorded_hp} "
             f"!= current hyperparams {expected_hp}. Use a fresh --out-dir or omit --resume to overwrite."
@@ -644,6 +662,8 @@ def run_single_configuration(
             lr=float(pg_cfg["lr"]),
             temp_init=float(pg_cfg["temp_init"]),
             temp_min=float(pg_cfg["temp_min"]),
+            coeff_size=float(pg_cfg["coeff_size"]),
+            coeff_ent=float(pg_cfg["coeff_ent"]),
             seed=explainer_seed,
         )
         pg_train_sec = time.perf_counter() - t_pg0
@@ -902,13 +922,21 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--gnn-lr", type=float, default=0.01)
     parser.add_argument("--gnn-coeff-size", type=float, default=0.005)
     parser.add_argument("--gnn-coeff-ent", type=float, default=0.1)
-    parser.add_argument("--gnn-size-loss-mode", choices=["mean", "sum"], default="mean")
+    parser.add_argument("--gnn-size-loss-mode", choices=["mean", "sum"], default="sum")
 
     # PGExplainer hyperparameters
     parser.add_argument("--pg-epochs", type=int, default=40)
     parser.add_argument("--pg-lr", type=float, default=0.005)
     parser.add_argument("--pg-temp-init", type=float, default=5.0)
     parser.add_argument("--pg-temp-min", type=float, default=0.5)
+    parser.add_argument("--pg-coeff-size", type=float, default=None)
+    parser.add_argument("--pg-coeff-ent", type=float, default=None)
+    parser.add_argument(
+        "--torch-threads",
+        type=int,
+        default=None,
+        help="Explicit torch CPU thread count (default: torch_threads from configs/protocol_final.yaml).",
+    )
 
     args = parser.parse_args(argv)
 
@@ -972,11 +1000,27 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         num_nodes=num_nodes_graph,
     )
 
+    if args.torch_threads is not None and args.torch_threads <= 0:
+        parser.error("--torch-threads must be a positive integer.")
+    if args.pg_coeff_size is not None and (not math.isfinite(args.pg_coeff_size) or args.pg_coeff_size < 0):
+        parser.error("--pg-coeff-size must be finite and >= 0.")
+    if args.pg_coeff_ent is not None and (not math.isfinite(args.pg_coeff_ent) or args.pg_coeff_ent < 0):
+        parser.error("--pg-coeff-ent must be finite and >= 0.")
+
+    target_threads = args.torch_threads
+    if target_threads is None:
+        try:
+            target_threads = int(protocol().get("torch_threads", 2))
+        except Exception:
+            target_threads = 2
+    torch.set_num_threads(target_threads)
+
     # Precompute 2-hop candidate edges once so every (g, method, e) shares exact edge_ids
     candidates_by_node = {
         nid: extract_candidate_edges(data["edge_index"], nid, num_hops=2, num_nodes=num_nodes_graph)
         for nid in node_ids
     }
+    nodes_sha_variants = sha256_line_ending_variants(nodes_path)
 
     git_commit, git_dirty = get_git_info()
     primary_gnn_seed = args.primary_gnn_seed
@@ -987,11 +1031,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "coeff_ent": args.gnn_coeff_ent,
         "size_loss_mode": args.gnn_size_loss_mode,
     }
+    pg_coeff_size, pg_coeff_ent = resolve_pg_regularizers(
+        num_nodes_graph, coeff_size=args.pg_coeff_size, coeff_ent=args.pg_coeff_ent
+    )
     pg_cfg = {
         "epochs": args.pg_epochs,
         "lr": args.pg_lr,
         "temp_init": args.pg_temp_init,
         "temp_min": args.pg_temp_min,
+        "coeff_size": pg_coeff_size,
+        "coeff_ent": pg_coeff_ent,
     }
 
     for gnn_seed in args.gnn_seeds:
@@ -1018,6 +1067,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         # Preserve prior runs and untouched method hyperparams when merging Khoi + Thien runs
         existing_runs: Dict[str, Any] = {}
         old_top_hyperparams: Optional[Dict[str, Any]] = None
+        old_log_threads: Optional[int] = None
+        old_log_env_threads: Optional[Dict[str, Any]] = None
+        old_log_device: Optional[str] = None
         merged_hyperparams: Dict[str, Any] = {}
         same_context = False
         if _path_entry_exists(run_log_path):
@@ -1043,7 +1095,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     and old_gnn_seed == gnn_seed
                     and old_log.get("checkpoint_sha256") == ckpt_sha
                     and old_log.get("split") == args.split
-                    and old_log.get("node_list_sha256") == nodes_sha
+                    and old_log.get("node_list_sha256") in nodes_sha_variants
                     and isinstance(old_nids, list)
                     and all(isinstance(x, int) and not isinstance(x, bool) for x in old_nids)
                     and old_nids == node_ids
@@ -1110,7 +1162,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                                     f"hyperparams={rv['hyperparams']!r} (expected JSON object or null)."
                                 )
                         _validate_finite_json(rv, f"runs_by_id['{rk}'] in {run_log_path}")
-                    existing_runs = dict(raw_runs)
+                    existing_runs = {rk: dict(rv) for rk, rv in raw_runs.items()}
+                    raw_old_threads = old_log.get("torch_threads")
+                    if isinstance(raw_old_threads, int) and not isinstance(raw_old_threads, bool) and raw_old_threads > 0:
+                        old_log_threads = raw_old_threads
+                    raw_old_env = old_log.get("env_threads")
+                    if isinstance(raw_old_env, dict):
+                        old_log_env_threads = dict(raw_old_env)
+                    raw_old_dev = old_log.get("device")
+                    if isinstance(raw_old_dev, str) and raw_old_dev:
+                        old_log_device = raw_old_dev
                     if "hyperparams" in old_log and old_log["hyperparams"] is not None:
                         raw_top_hp = old_log["hyperparams"]
                         if not isinstance(raw_top_hp, dict):
@@ -1147,7 +1208,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     f"got {type(old_log).__name__}."
                 )
 
-        # Prevent mixing hyperparams across retained runs of the same method (with or without --resume)
+        cur_threads = torch.get_num_threads()
+        cur_env_threads = {
+            "OMP_NUM_THREADS": os.environ.get("OMP_NUM_THREADS"),
+            "MKL_NUM_THREADS": os.environ.get("MKL_NUM_THREADS"),
+        }
+
+        # Prevent mixing hyperparams (and PGExplainer thread/device configs) across retained runs
         if same_context and existing_runs:
             for method in args.methods:
                 method_hp = _method_hyperparams(method, gnn_cfg, pg_cfg)
@@ -1190,11 +1257,40 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     old_hp = rinfo.get("hyperparams")
                     if method in ("gnnexplainer", "pgexplainer"):
                         if old_hp is None or not _hyperparams_equal(old_hp, method_hp):
+                            if method == "pgexplainer" and isinstance(old_hp, dict) and (
+                                "coeff_size" not in old_hp or "coeff_ent" not in old_hp
+                            ):
+                                raise ValueError(
+                                    f"Cannot mix {method} hyperparams in {seed_out_dir}: retained run '{rid}' "
+                                    f"in legacy run_log.json lacks recorded 'coeff_size'/'coeff_ent' "
+                                    f"({old_hp} != current {method_hp}). Because legacy parameters cannot be "
+                                    f"verified, use a fresh --out-dir or omit --resume to regenerate cleanly."
+                                )
                             raise ValueError(
                                 f"Cannot mix {method} hyperparams in {seed_out_dir}: "
                                 f"retained run '{rid}' has hyperparams={old_hp} != current {method_hp}. "
                                 f"Overwrite all {method} seeds or use a fresh --out-dir."
                             )
+                        if method == "pgexplainer":
+                            rec_threads = rinfo.get("torch_threads", old_log_threads)
+                            if (
+                                isinstance(rec_threads, int)
+                                and not isinstance(rec_threads, bool)
+                                and rec_threads != cur_threads
+                            ):
+                                raise ValueError(
+                                    f"Cannot --resume or mix pgexplainer runs across different torch_threads "
+                                    f"in {seed_out_dir}: retained run '{rid}' recorded torch_threads={rec_threads} "
+                                    f"!= current {cur_threads} (PGExplainer is thread-sensitive). "
+                                    f"Re-run with --torch-threads {rec_threads} or use a fresh --out-dir."
+                                )
+                            rec_device = rinfo.get("device", old_log_device)
+                            if isinstance(rec_device, str) and rec_device and rec_device != args.device:
+                                raise ValueError(
+                                    f"Cannot --resume or mix pgexplainer runs across different devices "
+                                    f"in {seed_out_dir}: retained run '{rid}' recorded device={rec_device!r} "
+                                    f"!= current {args.device!r}. Re-run with --device {rec_device} or use a fresh --out-dir."
+                                )
                     else:
                         if old_hp is not None and not _hyperparams_equal(old_hp, method_hp):
                             raise ValueError(
@@ -1217,7 +1313,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         except ValueError:
             nodes_rel = nodes_path.resolve().as_posix()
 
+        def _preserve_retained_run_provenance() -> None:
+            for rv in existing_runs.values():
+                if old_log_threads is not None and "torch_threads" not in rv:
+                    rv["torch_threads"] = old_log_threads
+                if old_log_env_threads is not None and "env_threads" not in rv:
+                    rv["env_threads"] = dict(old_log_env_threads)
+                if old_log_device is not None and "device" not in rv:
+                    rv["device"] = old_log_device
+
         def flush_run_log() -> None:
+            _preserve_retained_run_provenance()
             run_log = {
                 "schema_version": "v2",
                 "timestamp_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
@@ -1232,6 +1338,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     "pandas": pd.__version__,
                 },
                 "device": args.device,
+                "platform": platform.platform(),
+                "torch_threads": cur_threads,
+                "env_threads": dict(cur_env_threads),
                 "dataset": args.dataset,
                 "split": args.split,
                 "arch": args.arch,
@@ -1251,6 +1360,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             _atomic_write_json(run_log, run_log_path)
 
         t_seed_start = time.perf_counter()
+        log_mutated = (not same_context) or (not run_log_path.is_file())
         for method in args.methods:
             method_hp = _method_hyperparams(method, gnn_cfg, pg_cfg)
             method_seeds = _select_seeds_for_method(
@@ -1303,6 +1413,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                             "csv_sha256": sha256_file(csv_path),
                             "resumed_from_existing_csv": True,
                         }
+                        log_mutated = True
                         flush_run_log()
                     continue
 
@@ -1330,7 +1441,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 _atomic_write_csv(df, csv_path)
                 stats["csv_file"] = csv_path.name
                 stats["csv_sha256"] = sha256_file(csv_path)
+                stats["device"] = args.device
+                stats["torch_threads"] = cur_threads
+                stats["env_threads"] = dict(cur_env_threads)
                 existing_runs[run_id] = stats
+                log_mutated = True
                 flush_run_log()
                 print(
                     f"  -> Saved {csv_path.name} ({stats['n_rows']} rows, "
@@ -1339,8 +1454,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     f"failed={stats['n_failed_nodes']})"
                 )
 
-        flush_run_log()
-        print(f"[LOG] Updated {run_log_path}")
+        if log_mutated:
+            flush_run_log()
+            print(f"[LOG] Updated {run_log_path}")
+        else:
+            print(f"[LOG] Unchanged {run_log_path} (all requested CSVs skipped via --resume)")
 
     return 0
 

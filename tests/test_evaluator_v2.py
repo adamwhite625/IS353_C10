@@ -4,6 +4,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 import json
 import math
+import os
 from itertools import combinations
 
 import numpy as np
@@ -431,7 +432,8 @@ def test_manifest_contents(tmp_path):
 # Dữ liệu thật (bỏ qua nếu thiếu tệp)
 # ---------------------------------------------------------------------------
 
-REAL_SCORES = Path(r'D:/WorkSpace/UIT/SocialNetwork/DoAn/repo/results/scores')
+_REAL_SCORES_ENV = os.environ.get('SNA_REAL_SCORES_ROOT', '').strip()
+REAL_SCORES = Path(_REAL_SCORES_ENV) if _REAL_SCORES_ENV else (ROOT / 'results/scores')
 
 
 @pytest.mark.skipif(not (REAL_SCORES / 'bashapes/gcn_s1000/pgexplainer_e1.csv').is_file()

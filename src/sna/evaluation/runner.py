@@ -65,14 +65,22 @@ def validate_score_frame(df):
     return df
 
 
-def summary(rows, groups, metrics):
+def summary(rows, groups, metrics, balance_cols=None):
     df = pd.DataFrame(rows)
     if df.empty:
         return pd.DataFrame()
     # Baseline repeats are averaged within node first: repeats are not extra nodes.
-    node_groups = groups + ['node_id']
+    # When balance_cols is provided (e.g. ['g'] or ['g_a', 'g_b']), average within each
+    # checkpoint/pair first so unequal explainer-seed counts (such as Saliency running
+    # e=0,1 on g=1000 and e=0 on g=1001..1004) give every checkpoint equal weight.
     numeric = [m for m in metrics if m in df]
-    per_node = df.groupby(node_groups, dropna=False)[numeric].mean().reset_index()
+    bal = [c for c in (balance_cols or []) if c in df and c not in groups]
+    if bal:
+        per_unit = df.groupby(groups + bal + ['node_id'], dropna=False)[numeric].mean().reset_index()
+        per_node = per_unit.groupby(groups + ['node_id'], dropna=False)[numeric].mean().reset_index()
+    else:
+        node_groups = groups + ['node_id']
+        per_node = df.groupby(node_groups, dropna=False)[numeric].mean().reset_index()
     result = []
     for key, part in per_node.groupby(groups, dropna=False):
         if not isinstance(key, tuple):

@@ -44,6 +44,17 @@ def per_node(frame, value="kappa"):
     return frame.groupby("node_id")[value].mean()
 
 
+def per_node_balanced(frame, g_cols, value="kappa"):
+    """Trung bình trong từng (g, node) trước rồi mới qua các checkpoint để mọi GNN có trọng số bằng nhau."""
+    if frame.empty:
+        return pd.Series(dtype=float)
+    cols = [c for c in g_cols if c in frame.columns]
+    if not cols:
+        return per_node(frame, value)
+    by_g = frame.groupby(cols + ["node_id"])[value].mean()
+    return by_g.groupby("node_id").mean()
+
+
 def load(eval_root, dataset):
     folder = eval_root / f"{dataset}_test"
     agreement = pd.read_csv(folder / "agreement.csv")
@@ -53,7 +64,7 @@ def load(eval_root, dataset):
     return agreement, change, metrics, manifest, folder
 
 
-def build_components(agreement, budget, value):
+def build_components(agreement, budget, value, fixed_gnn=FIXED_GNN):
     """Tính mọi thành phần theo node cho một dataset. Trả dict các Series."""
     a = agreement[agreement.budget == budget]
     out = {"within_g": {}, "within_all": {}, "cross": {}, "cross_diff": {}, "between": {}, "between_avg": {},
@@ -61,17 +72,19 @@ def build_components(agreement, budget, value):
     within = a[a.kind == "within"]
     for m in METHODS:
         part = within[within.method_a == m]
-        out["within_all"][m] = per_node(part, value)
-        out["within_g"][m] = per_node(part[part.g_a == FIXED_GNN], value)
-        out["cross"][m] = per_node(a[(a.kind == "cross_gnn") & (a.method_a == m) & a.pred_same], value)
-        out["cross_diff"][m] = per_node(
-            a[(a.kind == "cross_gnn_diff_e") & (a.method_a == m) & a.pred_same], value)
-        out["ref_nf"][m] = per_node(a[(a.kind == "ref_nearest_first") & (a.method_a == m)], value)
+        out["within_all"][m] = per_node_balanced(part, ["g_a"], value)
+        out["within_g"][m] = per_node(part[part.g_a == fixed_gnn], value)
+        out["cross"][m] = per_node_balanced(
+            a[(a.kind == "cross_gnn") & (a.method_a == m) & a.pred_same], ["g_a", "g_b"], value)
+        out["cross_diff"][m] = per_node_balanced(
+            a[(a.kind == "cross_gnn_diff_e") & (a.method_a == m) & a.pred_same], ["g_a", "g_b"], value)
+        out["ref_nf"][m] = per_node_balanced(
+            a[(a.kind == "ref_nearest_first") & (a.method_a == m)], ["g_a"], value)
     for x, y in combinations(METHODS, 2):
         pair = a[(a.method_a == x) & (a.method_b == y)]
-        out["between"][(x, y)] = per_node(pair[pair.kind == "between"], value)
-        out["between_avg"][(x, y)] = per_node(pair[pair.kind == "between_avg"], value)
-    out["ref_random"] = per_node(a[a.kind == "ref_random"], value)
+        out["between"][(x, y)] = per_node_balanced(pair[pair.kind == "between"], ["g_a"], value)
+        out["between_avg"][(x, y)] = per_node_balanced(pair[pair.kind == "between_avg"], ["g_a"], value)
+    out["ref_random"] = per_node_balanced(a[a.kind == "ref_random"], ["g_a"], value)
     return out
 
 
@@ -80,12 +93,14 @@ def fmt_ci(values, seed=SEED):
     return r["estimate"], r["ci_low"], r["ci_high"], r["n"]
 
 
-def table_a2_1(dataset, comp, change, budget, value):
+def table_a2_1(dataset, comp, change, budget, value, fixed_gnn=FIXED_GNN):
     rows = []
     rate = change.pred_change_rate.mean() if len(change) else np.nan
+    fixed_col = f"I_within_g{fixed_gnn}"
     for m in METHODS:
-        row = {"dataset": dataset, "method": m, "budget": budget, "metric": value}
-        for key, series in (("I_within_g1000", comp["within_g"][m]), ("I_within_5gnn", comp["within_all"][m]),
+        row = {"dataset": dataset, "method": m, "budget": budget, "metric": value,
+               "fixed_gnn_seed": int(fixed_gnn)}
+        for key, series in ((fixed_col, comp["within_g"][m]), ("I_within_5gnn", comp["within_all"][m]),
                             ("I_gnn", comp["cross"][m]), ("I_gnn_diff_e", comp["cross_diff"][m]),
                             ("ref_nearest_first", comp["ref_nf"][m])):
             est, lo, hi, n = fmt_ci(series.dropna())
@@ -100,7 +115,7 @@ def table_a2_1(dataset, comp, change, budget, value):
 def table_a2_2(dataset, comp, budget, value):
     """Mỗi cặp: D_between, D_between_avg, và Δ so với I_within của từng phương pháp.
 
-    Họ kiểm định để hiệu chỉnh Holm: mọi phép so sánh (cặp × {Δ_A, Δ_B, Δ_min}) trong cùng dataset.
+    Họ kiểm định để hiệu chỉnh Holm: 12 phép so sánh (3 cặp × {Δ_A, Δ_B, Δ_min, avg_minus_between}) trong cùng dataset.
     """
     cases = {}
     meta = []
@@ -148,7 +163,11 @@ def table_a2_3(dataset, metrics, budget):
         sd_node[meth] = sd.groupby("node_id").mean()
         rows.append({"dataset": dataset, "item": f"mean_within_node_sd_{meth}",
                      "value": sd_node[meth].mean(), "n_nodes": int(sd_node[meth].notna().sum())})
-    mean_fid = {meth: m[m.method == meth].groupby("node_id").fid_drop.mean() for meth in METHODS}
+    # Trung bình trong từng (g, node) trước rồi mới qua 5 GNN (tránh nhân đôi g=1000 ở Saliency)
+    mean_fid = {
+        meth: m[m.method == meth].groupby(["g", "node_id"]).fid_drop.mean().groupby("node_id").mean()
+        for meth in METHODS
+    }
     for x, y in combinations(METHODS, 2):
         diff = (mean_fid[x] - mean_fid[y]).abs()
         rows.append({"dataset": dataset, "item": f"mean_abs_method_diff_{x}_vs_{y}", "value": diff.mean(),
@@ -203,15 +222,23 @@ def main(argv=None):
 
     args.out.mkdir(parents=True, exist_ok=True)
     args.figures.mkdir(parents=True, exist_ok=True)
-    t1, t2, t3, inputs = [], [], [], {}
+    t1, t2, t3, inputs, fixed_by_ds = [], [], [], {}, {}
     for ds in args.datasets:
         agreement, change, metrics, manifest, folder = load(args.eval_root, ds)
         if manifest.get("status") not in ("completed", "completed_with_errors"):
             raise SystemExit(f"{ds}: manifest.status={manifest.get('status')!r}, cần chạy xong evaluate.py")
         for name in ("agreement.csv", "pred_change.csv", "metrics.csv", "manifest.json"):
             inputs[f"{ds}/{name}"] = sha256(folder / name)
-        comp = build_components(agreement, args.budget, args.metric)
-        t1.append(table_a2_1(ds, comp, change, args.budget, args.metric))
+        proto_m = manifest.get("protocol", {})
+        gnn_list = proto_m.get("gnn_seeds") or []
+        raw_fixed = proto_m.get("fixed_gnn_seed")
+        if raw_fixed is not None and (not gnn_list or int(raw_fixed) in gnn_list):
+            fixed_gnn = int(raw_fixed)
+        else:
+            fixed_gnn = FIXED_GNN if (not gnn_list or FIXED_GNN in gnn_list) else int(gnn_list[0])
+        fixed_by_ds[ds] = fixed_gnn
+        comp = build_components(agreement, args.budget, args.metric, fixed_gnn=fixed_gnn)
+        t1.append(table_a2_1(ds, comp, change, args.budget, args.metric, fixed_gnn=fixed_gnn))
         t2.append(table_a2_2(ds, comp, args.budget, args.metric))
         t3.append(table_a2_3(ds, metrics, args.budget))
         figure_a2(ds, comp, args.figures / f"a2_{ds}.png", args.budget)
@@ -226,6 +253,7 @@ def main(argv=None):
         outputs[f"figures/{f.name}"] = sha256(f)
     write_json(args.out / "manifest.json", {
         **execution_metadata(), "argv": sys.argv, "budget": args.budget, "metric": args.metric,
+        "fixed_gnn_seeds": fixed_by_ds,
         "bootstrap": {"unit": "node", "repeats": 2000, "confidence": 0.95, "seed": SEED},
         "paired_test": "wilcoxon_signed_rank (zero_method=wilcox)", "adjustment": "holm (theo dataset)",
         "inputs": inputs, "outputs": outputs})

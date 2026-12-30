@@ -1,3 +1,5 @@
+> **Tư liệu lưu trữ (bản nháp trước khi hợp nhất):** Bản chính thức xem [`docs/BAO_CAO_CUOI_KY.md`](../BAO_CAO_CUOI_KY.md).
+
 ## 6. Instability vs Disagreement (trả lời FB-2)
 
 ### 6.1. Thiết kế
@@ -57,9 +59,9 @@ Tỷ lệ nút đổi dự đoán giữa hai GNN, trung bình trên 10 cặp: BA
 | | Saliency – PGExplainer | -0,010 | -0,005 | 1,010 [0,982; 1,038] | 0,762 [0,725; 0,797] |
 | | GNNExplainer – PGExplainer | -0,017 | -0,021 | 0,815 [0,783; 0,847] | 0,769 [0,735; 0,801] |
 
-![Hình A2 BA-Shapes: within, cross-GNN (cùng e và khác e), between theo từng phương pháp](figures/final/a2_bashapes.png)
+![Hình A2 BA-Shapes: within, cross-GNN (cùng e và khác e), between theo từng phương pháp](../figures/final/a2_bashapes.png)
 
-![Hình A2 Cora: within, cross-GNN (cùng e và khác e), between theo từng phương pháp](figures/final/a2_cora.png)
+![Hình A2 Cora: within, cross-GNN (cùng e và khác e), between theo từng phương pháp](../figures/final/a2_cora.png)
 
 *Hình A2 (nguồn: `docs/figures/final/a2_bashapes.png`, `a2_cora.png`, sinh bởi `scripts/analyze_variance.py`). Thanh "between" của mỗi phương pháp là trung bình $D_{\rm between}$ của hai cặp có phương pháp đó; thanh lỗi là CI 95% bootstrap trên nút; đường nét đứt là mức Random–Random.*
 

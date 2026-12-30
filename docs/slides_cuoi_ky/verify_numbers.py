@@ -3,9 +3,11 @@ Writes numbers.json (consumed by build_deck.js) and prints a check table.
 Run from the repo/worktree root:  python docs/slides_cuoi_ky/verify_numbers.py
 """
 import json
+from pathlib import Path
 import pandas as pd
 
-R = "results/analysis/"
+ROOT = Path(__file__).resolve().parents[2]
+R = (ROOT / "results/analysis").as_posix() + "/"
 N = {}
 
 # ---- main table (k=5)
@@ -129,14 +131,16 @@ N["delta_min"] = [float(r.mean_diff) for _, r in a2[a2.comparison == "Delta_min"
 
 # ---- B1: kappa@k between pairs and Random-Random
 for ds in ["bashapes", "cora"]:
-    ag = pd.read_csv(f"results/eval/{ds}_test/agreement_summary.csv")
+    ag = pd.read_csv(ROOT / f"results/eval/{ds}_test/agreement_summary.csv")
     ag = ag[ag.metric == "kappa"]
     for _, r in ag[ag.kind == "between"].iterrows():
         N[f"b1.{ds}.{r.method_a}-{r.method_b}.{r.budget}"] = [r["mean"], int(r.n_valid_nodes)]
     for _, r in ag[ag.kind == "ref_random"].iterrows():
         N[f"b1.{ds}.random.{r.budget}"] = [r["mean"], int(r.n_valid_nodes)]
 
-json.dump(N, open("docs/slides_cuoi_ky/numbers.json", "w"), indent=1, default=float)
+out_path = ROOT / "docs/slides_cuoi_ky/numbers.json"
+with out_path.open("w", encoding="utf-8") as fh:
+    json.dump(N, fh, indent=1, default=float)
 for k in ["a30.conflicts", "a31.pairs", "a31.q", "a31.node_conflict", "t2.conflict", "t2.other",
           "t2.mean_drop", "t1.means", "t3.one_hop", "d1.sig", "pgthread", "a30.fid_win", "a30.auc_win"]:
     print(k, N[k])

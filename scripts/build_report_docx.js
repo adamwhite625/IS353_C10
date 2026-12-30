@@ -75,6 +75,7 @@ function texRuns(src) {
       while (j < src.length && /[A-Za-z]/.test(src[j])) j++;
       let name = src.slice(i + 1, j);
       if (name === "") { name = src[i + 1]; j = i + 2; }
+      else { while (j < src.length && src[j] === " ") j++; }
       i = j;
       if (name === "rm") { upAll = true; continue; }
       if (name === "mathrm" || name === "text") { out.push(...sub(readGroup(), { up: true })); continue; }
@@ -320,7 +321,7 @@ const cover = [
       })),
     })),
   }),
-  center("Ngày nộp: 26/11/2026", { size: 24, before: 600 }),
+  center("Ngày nộp: 29/11/2026", { size: 24, before: 600 }),
   new Paragraph({ children: [new PageBreak()] }),
 ];
 
@@ -384,10 +385,10 @@ const doc = new Document({
     default: { document: { run: { font: FONT, size: BODY } } },
     paragraphStyles: [
       { id: "Heading1", name: "Heading 1", basedOn: "Normal", next: "Normal", quickFormat: true,
-        run: { font: FONT, size: 28, bold: true, color: "1F3864" },
+        run: { font: FONT, size: 28, bold: true, color: "000000" },
         paragraph: { spacing: { before: 260, after: 100 }, keepNext: true, outlineLevel: 0 } },
       { id: "Heading2", name: "Heading 2", basedOn: "Normal", next: "Normal", quickFormat: true,
-        run: { font: FONT, size: 24, bold: true, color: "1F3864" },
+        run: { font: FONT, size: 24, bold: true, color: "000000" },
         paragraph: { spacing: { before: 180, after: 80 }, keepNext: true, outlineLevel: 1 } },
     ],
   },

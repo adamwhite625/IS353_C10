@@ -1,3 +1,5 @@
+> **Tư liệu lưu trữ (bản nháp trước khi hợp nhất):** Bản chính thức xem [`docs/BAO_CAO_CUOI_KY.md`](../BAO_CAO_CUOI_KY.md).
+
 ## 7. Error Analysis (trả lời FB-3)
 
 Câu hỏi của thầy: vì sao Fidelity và Motif AUROC không thống nhất? Phạm vi: BA-Shapes, GCN, 140 nút test, 5 GNN seed × 5 seed explainer = 25 cấu hình, bốn phương pháp (Saliency, GNNExplainer, PGExplainer, Nearest-First). Fidelity là Drop@5 (đặc trưng cố định). Một "cặp nút–GNN" là một nút test trên một checkpoint; các cặp này không độc lập nên các tỷ lệ dưới đây là số đếm mô tả. Mọi bảng và lệnh sinh lại ở `docs/PHAN_TICH_LOI_ERROR_ANALYSIS.md`; số lấy từ `results/analysis/a3_final/`.
@@ -56,19 +58,19 @@ Chọn theo quy tắc định trước: GNN seed 1000, góc phần tư gán theo
 | 342 | 2, 0,928 | Q3 | −0,072 / **0,928** / −0,033 / −0,072 | 0,500 / 0,467 / **0,867** / 0,583 |
 | 106 | 9, 1,000 | Q4 | 0,000 / 0,000 / −0,000 / 0,002 | 0,756 / 0,476 / 0,005 / 0,629 |
 
-![Node 665 (Q1): xác suất giảm rồi tăng lại khi top-5 cô lập nút](figures/final/a3_node_665.png)
+![Node 665 (Q1): xác suất giảm rồi tăng lại khi top-5 cô lập nút](../figures/final/a3_node_665.png)
 
 **Node 665.** Top-5 của Saliency, GNNExplainer và Nearest-First chứa cả 4 cạnh trực tiếp (cô lập nút): xác suất xuống 0,000–0,087 rồi **tăng lại 0,491 ở k = 4**, nên Drop@5 chỉ 0,212. PGExplainer chừa lại một cạnh trực tiếp, nên Drop@5 là 0,480. T2/T3 riêng của nút: xóa 1-hop cho Drop 0,212 (đặc trưng cố định) và 0,703 (tính lại bậc). Đường Fid@k không đơn điệu theo k, nên so sánh Drop@5 giữa các phương pháp phụ thuộc vào việc top-5 có cô lập nút hay không.
 
-![Node 342 (Q3): PGExplainer chọn đúng motif nhưng Drop âm](figures/final/a3_node_342.png)
+![Node 342 (Q3): PGExplainer chọn đúng motif nhưng Drop âm](../figures/final/a3_node_342.png)
 
 **Node 342.** PGExplainer chọn 5 cạnh motif (precision@5 0,96, AUROC 0,867) nhưng Drop@5 = −0,033. Xóa toàn bộ 6 cạnh motif cho Drop −0,072: xác suất lớp 2 tăng từ 0,928 lên 1,000. GNNExplainer có Drop@5 = 0,928 dù AUROC chỉ 0,467; đó là kết quả của một tổ hợp cạnh cụ thể, không phải bằng chứng nó tìm ra motif. Nút lớp 2 này minh họa T2 và T5; node 528 (phụ lục) cùng kiểu, và node 692 giữa kỳ (lớp 2, Drop −0,0966) cũng vậy.
 
-![Node 596 (Q2): Drop gần bằng nhau, AUROC khác nhau](figures/final/a3_node_596.png)
+![Node 596 (Q2): Drop gần bằng nhau, AUROC khác nhau](../figures/final/a3_node_596.png)
 
 **Node 596.** Bốn phương pháp có Drop@5 trong 0,525–0,529 nhưng AUROC từ 0,000 đến 0,750. Nút có bậc 3 nên k = 5 phủ cả cạnh trực tiếp, kết quả bằng xóa toàn bộ 1-hop (0,529): Fidelity không phân biệt được phương pháp, còn AUROC thì có. Đây là quan sát bổ sung ngoài T1–T5; k = 5 ≥ bậc xảy ra ở 94/140 nút test và tỷ lệ này tương đương ở nhóm mâu thuẫn (163/208) và không mâu thuẫn (117/147), nên không đặc thù cho mâu thuẫn.
 
-![Node 106 (Q4): xác suất bão hòa ở 1,000](figures/final/a3_node_106.png)
+![Node 106 (Q4): xác suất bão hòa ở 1,000](../figures/final/a3_node_106.png)
 
 **Node 106.** Xác suất gốc 1,000; xóa top-5 của mọi phương pháp, kể cả toàn bộ motif, không đổi xác suất. AUROC từ 0,005 đến 0,756 mà không phương pháp nào ảnh hưởng dự đoán; đây là kiểu 45 nút lớp 0 bão hòa trong T2.
 

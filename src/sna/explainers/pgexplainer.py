@@ -29,6 +29,21 @@ CANDIDATE_HOPS = 2
 DEFAULT_FORWARD_HOPS = 3
 
 
+def resolve_pg_regularizers(
+    num_total_nodes: int,
+    coeff_size: Optional[float] = None,
+    coeff_ent: Optional[float] = None,
+) -> Tuple[float, float]:
+    """Resolve effective (coeff_size, coeff_ent) for PGExplainer based on graph size when omitted."""
+    resolved_size = coeff_size
+    if resolved_size is None:
+        resolved_size = 0.005 if int(num_total_nodes) < 1500 else 0.0001
+    resolved_ent = coeff_ent
+    if resolved_ent is None:
+        resolved_ent = 0.05 if resolved_size >= 0.005 else 0.005
+    return float(resolved_size), float(resolved_ent)
+
+
 def build_forward_subgraph(
     edge_index: torch.Tensor,
     node: int,
@@ -278,17 +293,9 @@ class PGExplainerModel:
 
         # Xác định default regularizers theo dataset nếu không được chỉ định
         num_total_nodes = x.size(0)
-        if coeff_size is None:
-            if num_total_nodes < 1500:  # BA-Shapes (700 nodes)
-                coeff_size = 0.005
-            else:  # Cora (2708 nodes)
-                coeff_size = 0.0001
-
-        if coeff_ent is None:
-            if coeff_size >= 0.005:
-                coeff_ent = 0.05
-            else:
-                coeff_ent = 0.005
+        coeff_size, coeff_ent = resolve_pg_regularizers(
+            num_total_nodes, coeff_size=coeff_size, coeff_ent=coeff_ent
+        )
 
         z = self.get_embeddings(x, edge_index)
 
@@ -332,61 +339,70 @@ class PGExplainerModel:
         optimizer = torch.optim.Adam(self.mlp.parameters(), lr=lr)
         self.mlp.train()
 
-        for epoch in range(1, epochs + 1):
-            tau = temp_init * ((temp_min / temp_init) ** (epoch / epochs))
-            indices = torch.randperm(num_subgraphs)
+        # Tạm khóa requires_grad trên mô hình GNN nền để tránh để lại .grad rác khi gọi API trực tiếp
+        orig_model_grad = [p.requires_grad for p in self.model.parameters()]
+        for p in self.model.parameters():
+            p.requires_grad_(False)
 
-            for b_start in range(0, num_subgraphs, batch_size):
-                b_idx = indices[b_start : b_start + batch_size]
-                u_cand_list = [precomputed[i]['u_cand'] for i in b_idx]
-                v_cand_list = [precomputed[i]['v_cand'] for i in b_idx]
-                t_cand_list = [precomputed[i]['t_cand'] for i in b_idx]
+        try:
+            for epoch in range(1, epochs + 1):
+                tau = temp_init * ((temp_min / temp_init) ** (epoch / epochs))
+                indices = torch.randperm(num_subgraphs)
 
-                batch_u = torch.cat(u_cand_list)
-                batch_v = torch.cat(v_cand_list)
-                batch_t = torch.cat(t_cand_list)
+                for b_start in range(0, num_subgraphs, batch_size):
+                    b_idx = indices[b_start : b_start + batch_size]
+                    u_cand_list = [precomputed[i]['u_cand'] for i in b_idx]
+                    v_cand_list = [precomputed[i]['v_cand'] for i in b_idx]
+                    t_cand_list = [precomputed[i]['t_cand'] for i in b_idx]
 
-                # Đối xứng hóa: trung bình logit giữa (u, v) và (v, u)
-                inp_uv = torch.cat([z[batch_u], z[batch_v], z[batch_t]], dim=-1)
-                inp_vu = torch.cat([z[batch_v], z[batch_u], z[batch_t]], dim=-1)
-                logits = (self.mlp(inp_uv).view(-1) + self.mlp(inp_vu).view(-1)) * 0.5
+                    batch_u = torch.cat(u_cand_list)
+                    batch_v = torch.cat(v_cand_list)
+                    batch_t = torch.cat(t_cand_list)
 
-                # Gumbel-Sigmoid reparameterization
-                eps = torch.rand_like(logits).clamp(1e-7, 1 - 1e-7)
-                gumbel_noise = torch.log(eps) - torch.log(1 - eps)
-                soft_weights = torch.sigmoid((logits + gumbel_noise) / tau).view(-1)
+                    # Đối xứng hóa: trung bình logit giữa (u, v) và (v, u)
+                    inp_uv = torch.cat([z[batch_u], z[batch_v], z[batch_t]], dim=-1)
+                    inp_vu = torch.cat([z[batch_v], z[batch_u], z[batch_t]], dim=-1)
+                    logits = (self.mlp(inp_uv).view(-1) + self.mlp(inp_vu).view(-1)) * 0.5
 
-                soft_weight_slices = torch.split(soft_weights, [len(u) for u in u_cand_list])
+                    # Gumbel-Sigmoid reparameterization
+                    eps = torch.rand_like(logits).clamp(1e-7, 1 - 1e-7)
+                    gumbel_noise = torch.log(eps) - torch.log(1 - eps)
+                    soft_weights = torch.sigmoid((logits + gumbel_noise) / tau).view(-1)
 
-                data_list = []
-                target_indices = []
-                curr_offset = 0
-                batch_labels = []
+                    soft_weight_slices = torch.split(soft_weights, [len(u) for u in u_cand_list])
 
-                for k, idx in enumerate(b_idx):
-                    item = precomputed[idx]
-                    sw = soft_weight_slices[k]
-                    sub_w = expand_pair_weights(sw, item['edge_pair_idx'])
-                    data_list.append(Data(x=item['sub_x'], edge_index=item['local_edge_index'], edge_weight=sub_w))
-                    target_indices.append(curr_offset + item['local_target'])
-                    curr_offset += item['sub_x'].size(0)
-                    batch_labels.append(item['target_class'])
+                    data_list = []
+                    target_indices = []
+                    curr_offset = 0
+                    batch_labels = []
 
-                batch = Batch.from_data_list(data_list)
-                out = self.model(batch.x, batch.edge_index, edge_weight=batch.edge_weight)
+                    for k, idx in enumerate(b_idx):
+                        item = precomputed[idx]
+                        sw = soft_weight_slices[k]
+                        sub_w = expand_pair_weights(sw, item['edge_pair_idx'])
+                        data_list.append(Data(x=item['sub_x'], edge_index=item['local_edge_index'], edge_weight=sub_w))
+                        target_indices.append(curr_offset + item['local_target'])
+                        curr_offset += item['sub_x'].size(0)
+                        batch_labels.append(item['target_class'])
 
-                target_out = out[target_indices]
-                labels = torch.stack(batch_labels)
+                    batch = Batch.from_data_list(data_list)
+                    out = self.model(batch.x, batch.edge_index, edge_weight=batch.edge_weight)
 
-                loss_pred = F.cross_entropy(target_out, labels)
-                loss_size = coeff_size * (soft_weights.sum() / len(b_idx))
-                p = torch.sigmoid(logits).clamp(1e-6, 1 - 1e-6)
-                loss_ent = coeff_ent * (-p * torch.log(p) - (1 - p) * torch.log(1 - p)).mean()
+                    target_out = out[target_indices]
+                    labels = torch.stack(batch_labels)
 
-                loss = loss_pred + loss_size + loss_ent
-                optimizer.zero_grad()
-                loss.backward()
-                optimizer.step()
+                    loss_pred = F.cross_entropy(target_out, labels)
+                    loss_size = coeff_size * (soft_weights.sum() / len(b_idx))
+                    p = torch.sigmoid(logits).clamp(1e-6, 1 - 1e-6)
+                    loss_ent = coeff_ent * (-p * torch.log(p) - (1 - p) * torch.log(1 - p)).mean()
+
+                    loss = loss_pred + loss_size + loss_ent
+                    optimizer.zero_grad()
+                    loss.backward()
+                    optimizer.step()
+        finally:
+            for p, req in zip(self.model.parameters(), orig_model_grad):
+                p.requires_grad_(req)
 
         self.mlp.eval()
         self.is_trained = True
@@ -439,7 +455,7 @@ class PGExplainer(BaseExplainer):
                     edge_ids=list(candidate_edges.edge_ids),
                     scores=[],
                     runtime_sec=time.time() - start_time,
-                    status="success"
+                    status="empty_candidates"
                 )
 
             x = data['x'].to(device)
