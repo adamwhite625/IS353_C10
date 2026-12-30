@@ -1,0 +1,50 @@
+{
+  "git_commit": "0a26f38d5b3874beb683216c7e1935c6bc81d4a6",
+  "git_dirty": false,
+  "utc": "2026-12-30T17:03:20.673906+00:00",
+  "argv": [
+    "scripts/export_post_submission_errata.py",
+    "--out",
+    "../errata_out"
+  ],
+  "python": "3.12.16",
+  "versions": {
+    "torch": "2.11.0",
+    "torch-geometric": "2.8.1",
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "scikit-learn": "1.9.1"
+  },
+  "protocol_sha256": "88c3c808506d96fb8ce869f12a3c56cdd7ccc9f8f451e6472b830dc76cef3939",
+  "device": "cpu",
+  "purpose": "Post-submission balanced Saliency & Section 5.2 Wilcoxon-Holm errata tables computed from frozen 23/11 CSVs without re-running the 5x5 grid.",
+  "hash_policy": "inputs/outputs use LF-normalized SHA-256 (CRLF->LF) for cross-platform Windows/Linux Git parity; exact on-disk byte digests are also recorded in inputs_raw_sha256/outputs_raw_sha256. Output CSVs are emitted with explicit LF line endings.",
+  "inputs": {
+    "results/eval/bashapes_test/metrics.csv": "a9ec1081d9a63d39fdd965fbc027c1e1e018a821cd1878081939e42580b16166",
+    "results/eval/bashapes_test/summary.csv": "06e75765f86982b3ac70cb54030666f5e0b7bb996b12cffc8f819db302192cb8",
+    "results/eval/bashapes_test/agreement_summary.csv": "629d50bdbef210665745766a1a0cc2222d606770336946e5c24ece0344ed6d01",
+    "results/eval/bashapes_test/agreement_summary_by_g.csv": "558e181893c0852ae6390de6f758dfa97bdd57bd6223cbc16cf23ca99a7b7887",
+    "results/eval/cora_test/metrics.csv": "84e71602c9f87767cf2115e799cc8991b3366cd43456709bbf3ff52d4fc687fd",
+    "results/eval/cora_test/summary.csv": "657577e4dd21ce5e75bda23e73fa8075d127b25826c4107926d799b5fcc1398c",
+    "results/eval/cora_test/agreement_summary.csv": "de04fe63ab5e2ca12a4c5ececf6952a099b49db76c5ea462acd986ee65177c0c",
+    "results/eval/cora_test/agreement_summary_by_g.csv": "9e5102c3d763fd1b7ca5cd2301a0e17efce51a6d13413b728e14d8f2e4dccf3e"
+  },
+  "inputs_raw_sha256": {
+    "results/eval/bashapes_test/metrics.csv": "c2e0fc4b3b3c767be1a41e066e381e38cd85eb5f5dc6e909ea587fbf59dbe2b4",
+    "results/eval/bashapes_test/summary.csv": "c2d8b9fc08972861b5fcd954d54147a2dc844d0ff32a3cee88a345be0043ed3b",
+    "results/eval/bashapes_test/agreement_summary.csv": "718fe9867cf62a34382f090269b0b85e951f962b14084f5f7f7e7b6a98e64a70",
+    "results/eval/bashapes_test/agreement_summary_by_g.csv": "414f19dc13a38b515e1f09237287a942f11dfd801ecc7170bcd70b599b2ff426",
+    "results/eval/cora_test/metrics.csv": "9cbb0243d4a9fae575d9437d3b3c9068dcaea357b4511bc2ff2020400367438f",
+    "results/eval/cora_test/summary.csv": "ff736df4d6b9631e3838ddafa658a5994e5b402550aefbf69aad84f09a2c8b28",
+    "results/eval/cora_test/agreement_summary.csv": "9e343a80790c3e59e5ddefca3460798e751373130d2b3b8cf037fd8cf832248c",
+    "results/eval/cora_test/agreement_summary_by_g.csv": "5371be01f79c0627b080bbc38c08674bd51708b9288bbde904b495b46bf820ef"
+  },
+  "outputs": {
+    "post_submission_saliency_balanced.csv": "729d2cea60d938d06ebef0aa885f17fb15b2085ce12022950244abf4aa74359b",
+    "post_submission_wilcoxon_holm_drop5.csv": "a8384f0ea0da46accb892ab03e2ed11ca58307262b7f25524e0d351f0eba7995"
+  },
+  "outputs_raw_sha256": {
+    "post_submission_saliency_balanced.csv": "729d2cea60d938d06ebef0aa885f17fb15b2085ce12022950244abf4aa74359b",
+    "post_submission_wilcoxon_holm_drop5.csv": "a8384f0ea0da46accb892ab03e2ed11ca58307262b7f25524e0d351f0eba7995"
+  }
+}

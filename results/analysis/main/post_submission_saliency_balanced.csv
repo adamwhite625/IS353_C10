@@ -1,0 +1,11 @@
+dataset,target,metric,unweighted_frozen,balanced_5gnn,n_nodes
+bashapes,eval_summary_and_qa_b2,saliency_drop_at_5,0.2543276313679436,0.24816659679244668,140
+bashapes,sec5_2_and_qa_b2,nearest_first_minus_saliency_drop_at_5,0.036685280081232674,0.04284631465672957,140
+bashapes,table_5_2,kappa_at_5_saliency_vs_nearest_first,0.42500747655334753,0.4277521791604636,140
+bashapes,table_a3,mean_abs_diff_saliency_vs_gnnexplainer,0.18287369056181127,0.1805675202756855,140
+bashapes,table_a3,mean_abs_diff_saliency_vs_pgexplainer,0.12470728760721005,0.12233441518936379,140
+cora,eval_summary_and_qa_b2,saliency_drop_at_5,0.07520310779102146,0.07413328314200043,100
+cora,sec5_2_and_qa_b2,nearest_first_minus_saliency_drop_at_5,-0.03584384491853416,-0.03477402026951313,100
+cora,table_5_2,kappa_at_5_saliency_vs_nearest_first,0.5073076989612627,0.5064929094953079,86
+cora,table_a3,mean_abs_diff_saliency_vs_gnnexplainer,0.07961455024170379,0.07637968578711153,100
+cora,table_a3,mean_abs_diff_saliency_vs_pgexplainer,0.10897264897413551,0.1052541384346783,100
