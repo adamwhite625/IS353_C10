@@ -16,12 +16,12 @@ Các số đã sửa so với bản nháp:
 | Mục 5.5, hiệu cặp (Cora) | NF−GNNE [−0,065; −0,017]; PG−Random Inv [−0,012; 0,011] | [−0,066; −0,017]; [−0,011; 0,010] | Như trên |
 | Mục 7.3, T3: "+0,25 đến +0,36 có ở mọi nhóm nút" | | Đã bỏ khoảng này | Theo `t2_t3_by_node.csv`, mức tăng 1-hop theo nhóm và GNN seed nằm trong 0,23–0,49, không phải 0,25–0,36. Báo cáo chỉ giữ các số tổng hợp đã kiểm tra |
 
-Chưa tính lại được từ repo (số lấy nguyên từ `docs/PHAN_TICH_LOI_ERROR_ANALYSIS.md`, cần điểm thô theo nút không có trong Git): T1 (0,531 so với 0,537; 77/59/72), 89/90 nút, và các số "phương pháp thắng AUROC có AUROC 0,907 nhưng Drop@5 0,232; phương pháp thắng Drop@5 có Drop@5 0,523 nhưng AUROC 0,540". Các số này được nêu ở Mục 7 như quan sát suy ra từ CSV sau khi xem số.
+*(Ghi chú hậu kiểm 30/12/2026: các số T1 `0,531 vs 0,537; 77/59/72`, `89/90` nút, và trung bình người thắng `0,907/0,232; 0,523/0,540` đều tính lại khớp trực tiếp từ `results/analysis/a3_final/a3_1_by_node.csv` và `t2_t3_conflict_cohort.csv` đã có trên Git.)*
 
 ## 2. Nội dung cũ đã xử lý
 
 - Đã xóa banner "BẢN NHÁP", mọi chú thích `<!-- -->`, "CẦN XÁC NHẬN", `[CẦN KIỂM TRA]`, các phần "Danh sách trích dẫn cần kiểm tra" và "Ghi chú cho người biên tập" (chuyển sang file này).
-- GNNExplainer `size_loss = sum` được viết như quyết định đã chốt (nhóm trưởng xác nhận 23/11). **Việc còn lại cho người phụ trách:** dòng 23/11 của `docs/CHANGELOG_PROTOCOL.md` vẫn ghi "Chờ Vũ xác nhận"; nên sửa thành "đã xác nhận" (người biên tập không được sửa file này theo phạm vi giao việc). `configs/protocol_final.yaml` chưa có trường `size_loss_mode` (giá trị `sum` truyền bằng `--gnn-size-loss-mode sum` và ghi trong `run_log.json`).
+- GNNExplainer `size_loss = sum` đã được nhóm trưởng (Vũ) xác nhận ngày 23/11/2026 và đã cập nhật vào `docs/CHANGELOG_PROTOCOL.md`. `configs/protocol_final.yaml` giữ nguyên để bảo toàn `protocol_sha256` của các manifest đóng băng ngày 23/11 (giá trị `sum` được khóa làm mặc định trong `scripts/run_explainers.py` và ghi trong mọi `run_log.json`).
 - Mục 3.8 và mọi chỗ còn trích số sơ bộ (676/3.500; 40,7%) đã thay bằng số lượt cuối kỳ hoặc bỏ. Số "10/20 nút hợp lệ" và 0,8000 ở Mục 1.1 là số giữa kỳ, giữ vì được dùng để mô tả mâu thuẫn giữa kỳ (nguồn T06).
 - Mục 4: viết như hiện trạng (các script đã có); lệnh lấy từ README, mục "Kết quả cuối kỳ và cách chạy lại"; nêu `OMP_NUM_THREADS=2`, `git_dirty: false`, mốc tái lập là SHA-256 file `.pt`, PG chỉ tái lập chính xác với cùng số luồng. Lượt 22/11 dùng 6 luồng mặc định của torch là thông tin do người giao việc cung cấp; CSV không ghi số luồng và repo không có chứng cứ độc lập, nên báo cáo ghi "theo nhóm chạy lưới".
 - Mục 1.4 và 9.2 viết lại cho khớp Mục 5–8. Câu RQ1–RQ3 trả lời đúng số liệu: RQ2 chỉ khẳng định nhạy theo GNN ở 4/6 ô (CI không giao nhau); riêng GNNExplainer trên BA-Shapes ghi rõ là chưa tách được tác động GNN khỏi khởi tạo chung.

@@ -345,7 +345,7 @@ const M5 = ["saliency", "gnnexplainer", "pgexplainer", "nearest_first", "random"
   const c = (m) => N[`case.665.${m}`];
   const cv = N["curve665.saliency"];
   const s = content("Node 665: Drop@5 phụ thuộc vào việc top-5 có cô lập nút hay không",
-    "docs/figures/final/a3_node_665.png; a3_final/case_metrics.csv, case_deletion_curves.csv (GNN 1000, seed 0)",
+    "docs/figures/final/a3_node_665.png (seed 0); a3_final/case_metrics.csv (KPI: TB 25 lượt, GNN 1000)",
     `Node 665 thuộc góc Q1 và được chọn theo quy tắc định trước: gần trung vị của góc phần tư, không chọn nút đẹp nhất. Top-5 của Saliency, GNNExplainer và Nearest-First chứa cả bốn cạnh trực tiếp của nút, nên nút bị cô lập: xác suất lớp gốc từ ${f(cv[0])} tụt xuống rất thấp rồi tăng lại ${f(cv[4])} ở k = 4, nên Drop@5 chỉ ${f(c("saliency")[0])}. PGExplainer chừa lại một cạnh trực tiếp nên Drop@5 là ${f(c("pgexplainer")[0])}. Đường Fidelity theo k không đơn điệu, nên so Drop@5 giữa các phương pháp phụ thuộc việc top-5 có cô lập nút hay không.`);
   s.addImage({ path: path.join(FIG, "a3_node_665.png"), x: 0.5, y: 1.2, w: 6.5, h: 6.5 * 1305 / 2175, altText: "Node 665: bốn giải thích top-5 và đường xác suất khi xóa cạnh" });
   card(s, 7.15, 1.2, 2.35, 1.3);
@@ -367,7 +367,15 @@ const M5 = ["saliency", "gnnexplainer", "pgexplainer", "nearest_first", "random"
   newSection("Đề xuất D1 và kết luận");
   const st = (ds, m, d) => N[`d1stab.${ds}.${m}.${d}`];
   const dm = (ds, m, met, v) => N[`d1.${ds}.${m}.${met}.${v}`][0];
-  const maxAbs = Math.max(...["bashapes", "cora"].flatMap((ds) => ["gnnexplainer", "pgexplainer"].flatMap((m) => ["fid_drop", "fid_inv"].map((met) => Math.abs(dm(ds, m, met, "ensemble") - dm(ds, m, met, "single_seed_mean"))))));
+  const maxAbs = Math.max(
+    ...["bashapes", "cora"].flatMap((ds) =>
+      ["gnnexplainer", "pgexplainer"].flatMap((m) =>
+        ["fid_drop", "fid_inv", "roc_auc", "average_precision", "precision"]
+          .filter((met) => N[`d1.${ds}.${m}.${met}.ensemble`] && N[`d1.${ds}.${m}.${met}.single_seed_mean`])
+          .map((met) => Math.abs(dm(ds, m, met, "ensemble") - dm(ds, m, met, "single_seed_mean")))
+      )
+    )
+  );
   const sig = N["d1.sig"];
   const s = content("Seed-Ensemble làm giải thích ổn định hơn, nhưng chất lượng gần như không đổi",
     "results/analysis/d1/d1_stability.csv, d1_metrics.csv, d1_vs_single_seed.csv (k = 5, TB 5 GNN)",
@@ -406,8 +414,8 @@ const M5 = ["saliency", "gnnexplainer", "pgexplainer", "nearest_first", "random"
   s.addText("Kết luận: không chọn explainer theo một metric duy nhất, và đừng đọc bất đồng như nhiễu", { x: 0.5, y: 0.3, w: 9.0, h: 0.9, fontFace: "Cambria", fontSize: 24, bold: true, color: WHITE, valign: "middle", margin: 0, isTextBox: true });
   const dm = N["delta_min"];
   const left = [
-    `RQ3: bất đồng thực sự ở 6/6 cặp (Δ nhỏ nhất ${f(Math.min(...dm))}).`,
-    `RQ1–2: GNNExplainer tự lệch κ@5 ${f(N["a21.bashapes.gnnexplainer"].within)} (BA-Shapes); PGExplainer trên Cora chỉ ${f(N["a21.cora.pgexplainer"].gnn_same)} giữa hai GNN.`,
+    `RQ3: bất đồng thực sự ở 6/6 cặp (Δ_min nhỏ nhất ${f(Math.min(...dm))}; Δ_A/Δ_B nhỏ nhất 0,356).`,
+    `RQ1–2: GNNExplainer tự lệch κ@5 ${f(N["a21.bashapes.gnnexplainer"].within)} (BA-Shapes); PGExplainer trên Cora chỉ ${f(N["a21.cora.pgexplainer"].gnn_same)} (cùng e; khác e: ${f(N["a21.cora.pgexplainer"].gnn_diff)}) giữa hai GNN.`,
     `FB-3: ${N["a30.conflicts"][0]}/${N["a30.conflicts"][1]} cấu hình mâu thuẫn; T2 giải thích ${pct(...N["t2.conflict"])} nút.`,
     `D1: ổn định hơn nhưng chất lượng gần như không đổi.`,
   ];
@@ -424,6 +432,7 @@ const M5 = ["saliency", "gnnexplainer", "pgexplainer", "nearest_first", "random"
   s.addText("Hạn chế (FB-4)", { x: 5.3, y: 1.4, w: 4.0, h: 0.4, fontFace: "Cambria", fontSize: 16, bold: true, color: "F6B26B", margin: 0, isTextBox: true });
   s.addText(right.map((t, i) => ({ text: t, options: { bullet: true, breakLine: i < right.length - 1 } })), { x: 5.3, y: 1.85, w: 4.0, h: 3.2, fontSize: 16, color: WHITE, valign: "top", paraSpaceAfter: 6, margin: 0, isTextBox: true });
   s.addText("Nguồn: docs/BAO_CAO_CUOI_KY.md, Mục 9; results/analysis/", { x: 0.5, y: 5.3, w: 8.4, h: 0.25, fontSize: 10, color: "CADCFC", margin: 0, isTextBox: true });
+  s.addText("12", { x: 9.1, y: 5.3, w: 0.5, h: 0.25, fontFace: "Calibri", fontSize: 10, color: "CADCFC", align: "right", margin: 0, isTextBox: true });
   s.addNotes(`Tóm lại ba ý. Một, bất đồng giữa các explainer là thật ở cả 6 cặp, không phải nhiễu seed. Hai, mâu thuẫn Fidelity và AUROC xuất hiện ở ${N["a30.conflicts"][0]}/${N["a30.conflicts"][1]} cấu hình và cơ chế T2 giải thích được ${pct(...N["t2.conflict"])} nút mâu thuẫn, nên không nên chọn explainer theo một metric duy nhất. Ba, gộp seed (D1) giúp ổn định hơn nhưng không cải thiện chất lượng đáng kể: ${sig.bashapes[0]}/${sig.bashapes[1]} so sánh trên BA-Shapes và ${sig.cora[0]}/${sig.cora[1]} trên Cora có ý nghĩa. Hạn chế: chỉ GCN, chỉ hai dataset, Tầng B không làm theo FB-4, và PGExplainer nhạy số học nên kết luận về nó gắn với cấu hình 2 luồng CPU. Xin cảm ơn thầy và các bạn đã lắng nghe.`);
 }
 
@@ -476,7 +485,7 @@ newSection("Dự phòng");
 {
   const c = (m) => N[`case.342.${m}`];
   const s = content("B3. Node 342: PGExplainer chọn đúng motif nhưng Drop@5 vẫn âm",
-    "docs/figures/final/a3_node_342.png; results/analysis/a3_final/case_metrics.csv (GNN seed 1000, explainer seed 0)",
+    "docs/figures/final/a3_node_342.png (seed 0); results/analysis/a3_final/case_metrics.csv (bảng: TB 25 lượt, GNN 1000)",
     `Node 342 ở góc Q3: Fidelity thấp nhưng AUROC cao. PGExplainer có AUROC ${f(c("pgexplainer")[1])} vì chọn các cạnh motif, nhưng Drop@5 là ${f(c("pgexplainer")[0])}, âm, tức xóa các cạnh đó còn làm xác suất lớp dự đoán tăng. Ngược lại GNNExplainer có Drop@5 ${f(c("gnnexplainer")[0])} dù AUROC chỉ ${f(c("gnnexplainer")[1])}; đó là kết quả của một tổ hợp cạnh cụ thể chứ không phải bằng chứng nó tìm ra motif. Nút này minh họa cơ chế T2: mô hình không dựa vào motif cho nút lớp 2 này.`);
   s.addImage({ path: path.join(FIG, "a3_node_342.png"), x: 0.5, y: 1.2, w: 6.5, h: 6.5 * 1305 / 2175, altText: "Node 342: bốn giải thích top-5 và đường xác suất khi xóa cạnh" });
   const rows = [["Phương pháp", "Drop@5", "AUROC"]];
@@ -496,7 +505,7 @@ newSection("Dự phòng");
     "docs/PHU_LUC_HOI_DAP_PHAN_BIEN.md; số liệu tính lại từ results/analysis/",
     "Bốn câu hỏi dự kiến. Một, bất đồng hay nhiễu seed: bất đồng thực sự ở cả 6 cặp. Hai, vì sao PGExplainer tốt motif mà Fidelity thấp: hai metric đo hai thứ khác nhau và tách nhau đúng ở các nút mà mô hình không dựa vào motif. Ba, Fidelity âm nghĩa là xóa top-k làm xác suất tăng; PGExplainer có tỷ lệ này cao nhất. Bốn, kết quả có tái lập không: có, nếu giữ nguyên hash và số luồng CPU.");
   const qa = [
-    ["Bất đồng hay nhiễu seed?", `Bất đồng thực sự: 6/6 cặp có CI của Δ_A và Δ_B > 0, Δ nhỏ nhất ${f(Math.min(...N.delta_min))}.`],
+    ["Bất đồng hay nhiễu seed?", `Bất đồng thực sự: 6/6 cặp có CI của Δ_A và Δ_B > 0 (Δ_min theo nút nhỏ nhất ${f(Math.min(...N.delta_min))}; Δ_A/Δ_B nhỏ nhất 0,356).`],
     ["PG tốt motif mà Fidelity thấp?", `AUROC ${f(mm("pgexplainer", "roc_auc"))} nhưng Drop@5 ${f(mm("pgexplainer", "fid_drop"))}; hai metric tách nhau ở nút mô hình không dựa motif (T2).`],
     ["Fidelity âm nghĩa là gì?", `Xóa top-5 làm xác suất tăng: PGExplainer ${pct(...t5a)} lượt (${t5a[0].toLocaleString("en-US").replace(",", ".")}/${t5a[1].toLocaleString("en-US").replace(",", ".")}). Giữ nguyên giá trị âm.`],
     ["Có tái lập được không?", `Có, khi giữ hash và 2 luồng CPU; khác luồng thì κ@5 PG chỉ ${f(pg.kappa_mean)} giữa hai lượt.`],

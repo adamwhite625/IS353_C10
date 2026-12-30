@@ -26,6 +26,7 @@ Tái tạo: `python docs/slides_cuoi_ky/verify_numbers.py` (tính lại mọi s�
 ## Chỗ cần lưu ý
 - Slide 11: "2v3" là hai bản gộp có kích cỡ khác nhau (2 seed và 3 seed), vì chỉ có 5 seed; là bằng chứng gián tiếp. Ablation S = 5 chưa chạy.
 - Slide 4: các số 0,885 (F1) và 0,95 (F10) lấy từ báo cáo/biên bản, không có CSV trong `results/analysis/`.
-- Slide 12 và ghi chú: size-loss `sum` của GNNExplainer (F10) đã được nhóm trưởng chốt (đã chốt; báo cáo Mục 9.1, ý 9 cần đồng bộ).
+- Slide 12 và ghi chú: size-loss `sum` của GNNExplainer (F10) đã được nhóm trưởng chốt ngày 23/11/2026 và đã đồng bộ vào báo cáo Mục 9.1 ý 9; giá trị `0,313` trên Slide 12 và B4 là `Delta_min` (lấy min theo nút trước khi lấy trung bình trong `a2_2_between.csv`), còn giá trị nhỏ nhất trong 12 cột `Δ_A`/`Δ_B` trên Slide 7 là `0,356`.
+- Slide 10 và B3: hình vẽ minh họa 1 lượt đơn (`seed 0`, phá hòa `0`: Node 665 Drop `0,636`, Node 342 Drop `-0,072`, Precision@5 `1,00`), trong khi bảng/KPI dùng trung bình 25 lượt tại GNN 1000 (`0,480`, `-0,033`, `0,96`).
 - Bìa ghi 6 thành viên và MSSV theo README.md.
-- `validate.py` của skill không chạy được trên máy này (thiếu file schema); file đã được mở và xuất ảnh thành công bằng PowerPoint và đọc bằng python-pptx.
+- Bản nộp chính thức ngày 29/11 nằm tại `submission_midterm2/SNA_G09_C10_Cuoi_Ky.{pdf,pptx}` (được giữ nguyên trạng sau khi nộp).

@@ -1,12 +1,30 @@
 > ## Bản nộp Cuối kỳ — Nhóm 09 (Đề tài C.10)
 >
-> - **Báo cáo cuối kỳ:** [BAO_CAO_CUOI_KY.docx](docs/BAO_CAO_CUOI_KY.docx) · [BAO_CAO_CUOI_KY.md](docs/BAO_CAO_CUOI_KY.md)
-> - **Slide bảo vệ cuối kỳ (12 chính + 4 dự phòng):** [SNA_G09_C10_Cuoi_Ky.pptx](docs/slides_cuoi_ky/SNA_G09_C10_Cuoi_Ky.pptx) · [Nguồn số liệu](docs/slides_cuoi_ky/NOTES.md)
-> - **Phụ lục hỏi–đáp phản biện:** [PHU_LUC_HOI_DAP_PHAN_BIEN.md](docs/PHU_LUC_HOI_DAP_PHAN_BIEN.md) · **Nhật ký giao thức:** [CHANGELOG_PROTOCOL.md](docs/CHANGELOG_PROTOCOL.md)
+> - **Bản nộp chính thức ngày 29/11/2026 (`submission_midterm2/`, giữ nguyên nguyên trạng đã nộp):** [BAO_CAO_CUOI_KY.pdf](submission_midterm2/BAO_CAO_CUOI_KY.pdf) · [BAO_CAO_CUOI_KY.docx](submission_midterm2/BAO_CAO_CUOI_KY.docx) · [SNA_G09_C10_Cuoi_Ky.pdf](submission_midterm2/SNA_G09_C10_Cuoi_Ky.pdf) · [SNA_G09_C10_Cuoi_Ky.pptx](submission_midterm2/SNA_G09_C10_Cuoi_Ky.pptx) · [Gói nén Midterm2.zip](submission_midterm2/SNA-Group09-C10-Graph-Midterm2.zip)
+> - **Báo cáo Markdown (có ghi nhận đính chính hậu kiểm 30/12/2026):** [BAO_CAO_CUOI_KY.md](docs/BAO_CAO_CUOI_KY.md) · [Nguồn số liệu slide](docs/slides_cuoi_ky/NOTES.md)
+> - **Phụ lục hỏi–đáp phản biện:** [PHU_LUC_HOI_DAP_PHAN_BIEN.md](docs/PHU_LUC_HOI_DAP_PHAN_BIEN.md) · **Nhật ký giao thức & tra cứu 5 commit:** [CHANGELOG_PROTOCOL.md](docs/CHANGELOG_PROTOCOL.md)
+> - **Bảng đính chính hậu kiểm (30/12/2026, tính từ CSV gốc không chạy lại lưới 5×5):** [Saliency cân bằng 5 GNN](results/analysis/main/post_submission_saliency_balanced.csv) · [Wilcoxon + Holm 10 cặp Drop@5](results/analysis/main/post_submission_wilcoxon_holm_drop5.csv)
 > - **Phạm vi cuối kỳ (trả lời FB-1..FB-4):** GCN 2 lớp · 2 tập dữ liệu (BA-Shapes 140 nút test, Cora 100 nút test) · lưới 5 seed GNN × 5 seed explainer (Saliency, GNNExplainer `size_loss=sum`, PGExplainer 3-hop) + 2 baseline (Random, Nearest-First) · đánh giá $\kappa@k$, Fidelity Drop/Inv, Motif AUROC/AP (CI 95% bootstrap, Wilcoxon–Holm), Error Analysis (T1–T5) và D1 Seed-Ensemble.
 > - **Cách tái lập số liệu cuối kỳ:** xem mục **[Kết quả cuối kỳ và cách chạy lại](#kết-quả-cuối-kỳ-và-cách-chạy-lại-pn2-pn3)** và **[Quy trình cuối kỳ của PN1](#quy-trình-cuối-kỳ-của-pn1)** ở cuối trang.
 >
-> *(Các mục 1–4 bên dưới là tư liệu lịch sử từ giai đoạn Giữa kỳ T01–T09 và đề cương ban đầu; GAT và các dataset mở rộng không nằm trong phạm vi thực nghiệm cuối kỳ theo FB-4.)*
+> *(Các mục 1–4 bên dưới là tư liệu lịch sử từ giai đoạn Giữa kỳ T01–T09 và đề cương ban đầu; GAT và các dataset mở rộng không nằm trong phạm vi thực nghiệm cuối kỳ theo FB-4. Các bản `.docx`/`.pptx` cũ trong `docs/` là bản dựng trước ngày nộp 29/11.)*
+
+### Tóm tắt kết quả chính Cuối kỳ ($k = 5$, trung bình 5 GNN × 5 seed explainer)
+
+| Dataset | Phương pháp | Drop@5 [CI 95%] | Inv@5 [CI 95%] | Motif AUROC [CI 95%] |
+|---|---|---:|---:|---:|
+| **BA-Shapes** (140 nút; AUROC 71 nút) | Nearest-First | **0,291** [0,232; 0,353] | 0,091 [0,062; 0,124] | 0,668 [0,649; 0,689] |
+| | GNNExplainer (`sum`) | 0,270 [0,219; 0,326] | **0,058** [0,022; 0,102] | 0,631 [0,580; 0,683] |
+| | Saliency | 0,248 [0,198; 0,298] | 0,059 [0,031; 0,087] | 0,527 [0,456; 0,598] |
+| | PGExplainer (3-hop) | 0,185 [0,141; 0,228] | 0,265 [0,217; 0,317] | **0,731** [0,652; 0,808] |
+| | Random | 0,156 [0,121; 0,192] | 0,293 [0,252; 0,340] | 0,500 [0,500; 0,500] |
+| **Cora** (100 nút) | GNNExplainer (`sum`) | **0,080** [0,055; 0,106] | **−0,129** [−0,152; −0,106] | – |
+| | Saliency | 0,074 [0,040; 0,108] | −0,079 [−0,098; −0,061] | – |
+| | Nearest-First | 0,039 [0,005; 0,074] | −0,078 [−0,096; −0,061] | – |
+| | PGExplainer (3-hop) | 0,009 [−0,012; 0,031] | 0,022 [−0,003; 0,048] | – |
+| | Random | 0,003 [−0,015; 0,024] | 0,022 [−0,002; 0,047] | – |
+
+*(Nguồn: `results/analysis/main/main_by_method_budget.csv`; bảng đính chính Saliency cân bằng 5 GNN cho Bảng 5.2/A.3 và Wilcoxon–Holm 10 cặp Drop@5 nằm tại `results/analysis/main/post_submission_*.csv`.)*
 
 ---
 
@@ -55,9 +73,7 @@
 | :--- | :--- | :--- | :--- |
 | **Giai đoạn 1: Prototype Giữa kỳ** | 16/10 - 21/10 | Xây dựng pipeline cơ sở (T01-T09): Fix GCN BA-Shapes (93.57%), 3 Explainers (GNNExplainer, PGExplainer, Saliency), 2 Baselines (Random, Nearest-First), Fidelity, Agreement. | Báo cáo & Slide Giữa kỳ, Demo Notebooks, `edge_scores.csv`. |
 | **Giai đoạn 2: Khảo sát Toàn diện** | Tuần 2 - Tuần 7 | Thực hiện **Exp 1 đến Exp 8**: Huấn luyện GCN/GAT 5 seeds, Sanity check motif, đường cong Fidelity theo ngân sách, ma trận Agreement, phân rã phương sai (seed GNN vs seed explainer), mở rộng đồ thị thực tế (Amazon Photo, ogbn-arxiv,...). | Bảng số liệu benchmark toàn diện. |
-| **Giai đoạn 3: Báo cáo Cuối kỳ** | Tuần 7 - Tuần 8 | Đánh giá test set cho các phát hiện đã khóa, thử nghiệm cải tiến có điều kiện (**Exp 9**), hoàn thiện Báo cáo kỹ thuật (~15 trang Springer LNCS) và bảo vệ cuối kỳ. | Technical Report, Slide, Repository, Web Demo. |
-
-..
+| **Giai đoạn 3: Báo cáo Cuối kỳ** | Tuần 7 - Tuần 8 | Đánh giá test set cho các phát hiện đã khóa (FB-1..FB-4), thử nghiệm D1 Seed-Ensemble, hoàn thiện Báo cáo kỹ thuật, Slide và Repository tái lập. | Technical Report, Slide, Repository (`submission_midterm2/`). |
 
 ---
 
@@ -85,7 +101,7 @@ repo/
 │       │   └── types.py                # CandidateEdgesResult, ExplainerResult, MetricResult
 │       │
 │       ├── data/                       # [Data Module] Nạp đồ thị, chia split, candidate edges
-│       │   ├── loader.py               # load_dataset('bashapes' / 'cora' / 'amazon_photo'...)
+│       │   ├── loader.py               # load_dataset('bashapes' / 'cora')
 │       │   └── candidate_edges.py      # Trích xuất 2-hop graph (BG05, BG07)
 │       │
 │       ├── models/                     # [Models Module] Kiến trúc GNN & Checkpoints
@@ -116,12 +132,13 @@ repo/
 │       └── pipelines/                  # [Pipelines Module] Chạy thực nghiệm hàng loạt
 │           └── batch_runner.py         # Batch runner xuất edge_scores.csv & evaluation.csv (BG10)
 │
-├── configs/                            # Cấu hình YAML phân tách rõ ràng
-│   ├── datasets/                       # bashapes.yaml, cora.yaml, amazon_photo.yaml...
-│   ├── models/                         # gcn.yaml, gat.yaml
-│   └── experiments/                    # exp01.yaml, exp02.yaml, ...
+├── configs/                            # Cấu hình YAML chính thức (Single Source of Truth)
+│   ├── protocol_final.yaml             # Giao thức cuối kỳ v2 (SHA-256, seeds, budgets, stats)
+│   └── datasets/                       # bashapes.yaml, cora.yaml
 │
-├── experiments/                        # Thư mục mã nguồn cho 8 thí nghiệm (Exp 1 - Exp 8)
+├── submission_midterm2/                # Bản nộp chính thức ngày 29/11/2026 (PDF, DOCX, PPTX, ZIP)
+│
+├── experiments/                        # Khung mô tả đề cương ban đầu (Exp 1 - Exp 8, tư liệu lịch sử)
 │   ├── exp01_model_training/           # Huấn luyện GCN/GAT đa seed
 │   ├── exp02_sanity_check/             # Kiểm tra motif BA-Shapes
 │   ├── exp03_fidelity_curve/           # Đường cong fidelity theo ngân sách
@@ -170,7 +187,7 @@ repo/
 │   ├── BANG_SO_LIEU_MIDTERM_T06_DUC_KHA.md # [MỚI] Bảng T06, agreement, runtime và nhận xét
 │   ├── figures/                        # Bản sao lưu các hình ảnh minh chứng phục vụ slide & báo cáo
 │   ├── SNA-Group09-C10-Mini-Proposal-v2.docx
-│   └── SNA G09 - Kế hoạch baseline và báo cáo giữa kỳ.xlsx
+│   └── SNA G09 – Kế hoạch baseline và báo cáo giữa kỳ.xlsx
 │
 ├── tests/                              # Unit tests & Integration tests
 │   ├── test_explainers.py              # Test nhanh module explainers (Saliency, GNNExplainer, PGExplainer)
@@ -308,26 +325,20 @@ conda activate sna_g09
 ### Cài đặt package ở chế độ Editable (`-e`)
 
 ```powershell
-
-cd repo
-
-pip install -e .
-
+# Chạy ngay tại thư mục gốc repository
+pip install -r requirements-lock.txt
+pip install -e . --no-deps
 ```
-
-
 
 ### Chạy kiểm thử tự động (Unit & Integration Tests)
 
 ```powershell
-
-# Chạy kiểm thử tự động với pytest
-
-pytest tests/
-
+# Chạy kiểm thử tự động trên CPU với 2 luồng (theo configs/protocol_final.yaml)
+$env:PYTHONPATH="src"; $env:OMP_NUM_THREADS="2"; $env:MKL_NUM_THREADS="2"
+python -m pytest tests/ -q
 ```
 
-**Kết quả:** toàn bộ test trong `tests/` pass: nạp dữ liệu, checkpoint GCN, 5 thuật toán Explainer/Baselines, trích xuất cạnh ứng viên 2-hop, và tính toán độ đo Fidelity/Jaccard trên cả thiết bị CPU và GPU CUDA.
+**Kết quả:** toàn bộ kiểm thử trong `tests/` đều pass trên CPU 2 luồng (giao thức cuối kỳ khóa CPU tất định; kiểm thử nạp dữ liệu, checkpoint GCN, 3 Explainer + 2 Baselines, trích xuất cạnh ứng viên 2-hop, Fidelity/Agreement, bộ đánh giá v2 và kiểm tra toàn vẹn).
 
 ## Kết quả cuối kỳ và cách chạy lại (PN2, PN3)
 
@@ -338,17 +349,21 @@ Cùng số luồng thì điểm trùng tuyệt đối.
 
 ```bash
 export PYTHONPATH=src OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
-# 1. Lưới 5 GNN x 5 seed explainer (một lệnh cho mỗi dataset và mỗi seed GNN; có thể chạy song song)
-python scripts/run_explainers.py --dataset bashapes --split test --gnn-seeds 1000   --explainer-seeds 0 1 2 3 4 --methods saliency gnnexplainer pgexplainer   --protocol-saliency --primary-gnn-seed 1000 --gnn-size-loss-mode sum --device cpu --out-dir <thư mục ngoài repo>
-# (lặp lại với --gnn-seeds 1001..1004 và --dataset cora)
-python scripts/check_scores.py <thư mục>/bashapes            # phải in PASS
-# 2. Bộ đánh giá v2 (chia theo seed GNN rồi gộp)
-python scripts/evaluate.py --dataset bashapes --scores-root <thư mục> --out <eval>/bashapes_test --gnn-seeds 1000 --parts-only
-python scripts/evaluate.py --dataset bashapes --scores-root <thư mục> --out <eval>/bashapes_test --gnn-seeds 1000 1001 1002 1003 1004 --aggregate
-# 3. Phân tích
-python scripts/analyze_variance.py --eval-root <eval> --out results/analysis/a2          # FB-2
-python scripts/error_analysis.py --scores <thư mục>/bashapes --t2-t3 results/analysis/a3_t2_t3/t2_t3_by_node.csv --out results/analysis/a3_final  # FB-3
-python scripts/summarize_main_results.py --eval-root <eval> --out results/analysis/main  # Mục 5
+# 1. Lưới 5 GNN x 5 seed explainer (lặp lại cho --gnn-seeds 1000..1004 và cả bashapes, cora)
+python scripts/run_explainers.py --dataset bashapes --split test --gnn-seeds 1000 \
+  --explainer-seeds 0 1 2 3 4 --methods saliency gnnexplainer pgexplainer \
+  --protocol-saliency --primary-gnn-seed 1000 --gnn-size-loss-mode sum --device cpu \
+  --out-dir <thư mục ngoài repo> --resume
+python scripts/check_scores.py <thư mục ngoài repo>/bashapes            # phải in PASS
+# 2. Bộ đánh giá v2 (chạy --parts-only cho từng g=1000..1004 trước rồi --aggregate; làm tương tự cho cora)
+python scripts/evaluate.py --dataset bashapes --scores-root <thư mục ngoài repo> --out <eval>/bashapes_test --gnn-seeds 1000 --parts-only
+python scripts/evaluate.py --dataset bashapes --scores-root <thư mục ngoài repo> --out <eval>/bashapes_test --gnn-seeds 1000 1001 1002 1003 1004 --aggregate
+# 3. Phân tích (ghi ra <thư mục đầu ra> riêng để không ghi đè tệp đóng băng trong results/ và docs/)
+python scripts/analyze_variance.py --eval-root <eval> --out <out>/analysis/a2 --figures <out>/figures                                # FB-2
+python scripts/error_analysis.py --scores <thư mục ngoài repo>/bashapes --t2-t3 results/analysis/a3_t2_t3/t2_t3_by_node.csv --out <out>/analysis/a3_final  # FB-3
+python scripts/summarize_main_results.py --eval-root <eval> --out <out>/analysis/main                                               # Mục 5
+python scripts/analyze_ensemble.py --scores-root <thư mục ngoài repo> --eval-root <eval> --a2-dir <out>/analysis/a2 --out <out>/analysis/d1 --doc <out>/analysis/d1/D1_SUMMARY.md  # Mục 8 (D1)
+python scripts/export_post_submission_errata.py --eval-root <eval> --out <out>/analysis/main                                        # Bảng đính chính Saliency & Wilcoxon-Holm
 ```
 
 Các CSV điểm thô và bảng lớn (khoảng 500 MB, nén 80 MB) không nằm trên Git; nén trong
@@ -397,8 +412,8 @@ SNA_DATA_ROOT="$PWD/results/test-assets" OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 pyt
 
 Trên clone sạch, chạy smoke với cả hai tham số `--bashapes-data` và `--cora-data`
 như ở bước chuẩn bị dữ liệu. Smoke tạo kết quả riêng dưới `results/smoke/`.
-Lệnh đầy đủ `python scripts/reproduce_all.py` (không có `--smoke`) chạy toàn chuỗi cuối kỳ: train 10 checkpoint,
-lưới ba phương pháp (GNNExplainer với `--gnn-size-loss-mode sum`), `check_scores`, bộ đánh giá v2, FB-2, FB-3, kết quả chính và D1.
+Lệnh đầy đủ `python scripts/reproduce_all.py` (không có `--smoke`) ghi toàn bộ dữ liệu sao chép, danh sách nút, 10 checkpoint mới,
+lưới ba phương pháp (GNNExplainer với `--gnn-size-loss-mode sum`), `check_scores`, bộ đánh giá v2, FB-2, FB-3, kết quả chính, D1 và hình vào thư mục cách ly `results/repro_run/` (hoặc `--out-root`) để không thay đổi các tệp đóng băng trên Git.
 Chuỗi này mất vài giờ trên CPU và train lại checkpoint không cho cùng SHA-256 với bản đã nộp (mốc tái lập là hash file `.pt` trong
 `results/checkpoints/`); để tái tạo đúng số của báo cáo, hãy dùng checkpoint trên Git và chạy từng bước theo mục "Kết quả cuối kỳ và cách chạy lại" ở trên. Các seed, đường dẫn
 checkpoint, danh sách test và cột CSV theo [giao thức](configs/protocol_final.yaml).

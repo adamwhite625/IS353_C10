@@ -59,7 +59,7 @@ Krishna và cộng sự [7] gọi *disagreement problem* là hiện tượng cá
 | SHA-256 `data.pt` (12 ký tự đầu) | `8fbf94a7ce58…` | `f2846a82cdd1…` |
 | Ground truth cạnh | có (motif ngôi nhà) | không |
 
-*Nguồn: `configs/protocol_final.yaml`, `data/*/test_nodes.json`. Hash đầy đủ ở Mục 4.3.*
+*Nguồn: `configs/protocol_final.yaml`, `data/*/test_nodes.json`. Hash đầy đủ ở Mục 4.3. [Đính chính sau khi nộp 29/11] Trên `data/bashapes/data.pt` đóng băng từ giữa kỳ T06, 10 đặc trưng nút có cấu trúc cố định `[deg, √deg, 1, 1, 1, 1, 1, 1, 1, 1]` (hai cột đầu là bậc và căn bậc không chuẩn hóa, tám cột sau bằng 1; liên quan đến phân tích T3 ở Mục 7.3).*
 
 **GCN 2 lớp.** $Z=\hat A_w\,\mathrm{ReLU}(\hat A_w X W_1)\,W_2$, với $\hat A_w=\tilde D_w^{-1/2}\tilde A_w\tilde D_w^{-1/2}$ và $\tilde A_w$ là ma trận kề có trọng số cạnh $w$ cộng self-loop (`src/sna/models/gcn.py`). BA-Shapes: hidden 32, dropout 0, lr 0,01, weight decay $10^{-4}$, 600 epoch, class weights, chọn theo macro-F1 trên val. Cora: hidden 64, dropout 0,5, lr 0,01, weight decay $5\cdot10^{-4}$, 200 epoch, chọn theo accuracy trên val (`configs/datasets/*.yaml`). Lớp được giải thích là dự đoán của chính checkpoint, $\hat y_v=\arg\max_c Z_{v,c}$, không dùng nhãn thật.
 
@@ -69,11 +69,11 @@ Với nút đích $v$, $E_v$ là tập cạnh vô hướng trong lân cận 2-ho
 
 ### 3.3. Saliency
 
-Đặt $\mathbf w=\mathbf 1$ có gradient, $g_{u\to w}=\left|\partial Z_{v,\hat y_v}/\partial w_{u\to w}\right|$, điểm cạnh vô hướng $s(e)=\max(g_{u\to w},g_{w\to u})$. Phương pháp tất định: hai lượt seed 0 và 1 cho điểm giống hệt (`max_diff = 0.0`), nên Saliency là mốc "không nhiễu seed explainer" ở Mục 6.
+Đặt vector trọng số cạnh $\mathbf w=\mathbf 1$ có gradient; với cạnh có hướng $u\to u'$, tính $g_{u\to u'}=\left|\partial Z_{v,\hat y_v}/\partial w_{u\to u'}\right|$, điểm cạnh vô hướng $s(e)=\max(g_{u\to u'},g_{u'\to u})$ *(đính chính ký hiệu đỉnh $u'$ sau khi nộp 29/11 để tránh trùng ký hiệu trọng số cạnh $w$)*. Phương pháp tất định: hai lượt seed 0 và 1 cho điểm giống hệt (`max_diff = 0.0`), nên Saliency là mốc "không nhiễu seed explainer" ở Mục 6.
 
 ### 3.4. GNNExplainer
 
-Với mỗi nút, tối ưu $\mathbf M\in\mathbb R^m$ (khởi tạo $M_i\sim\mathcal N(1,0{,}1^2)$ theo seed explainer), $\mathbf p=\sigma(\mathbf M)$, hai chiều của một cạnh dùng chung $p_i$:
+Với mỗi nút, tối ưu $\mathbf M\in\mathbb R^m$ (khởi tạo $M_i\sim\mathcal N(1;\,0{,}1^2)$ theo seed explainer), $\mathbf p=\sigma(\mathbf M)$, hai chiều của một cạnh dùng chung $p_i$:
 
 $$\mathcal L(\mathbf M)=-\log P_\theta(\hat y_v\mid X,\mathbf w(\mathbf p))+\lambda_{\rm size}\,\mathrm{Agg}(\mathbf p)+\lambda_{\rm ent}\,\frac1m\sum_i H(p_i)$$
 
@@ -81,7 +81,7 @@ với 200 bước Adam, lr 0,01, $\lambda_{\rm size}=0{,}005$, $\lambda_{\rm ent
 
 ### 3.5. PGExplainer
 
-PGExplainer [3] học một MLP dùng chung, nhận $[z_u\,\|\,z_v\,\|\,z_t]$ (embedding tầng 1 của hai đầu cạnh và nút đích $t$) và cho logit tồn tại của cạnh, đối xứng hóa giữa hai chiều. MLP huấn luyện trên nút thuộc tập train, hàm mất mát gồm cross-entropy giữ lớp dự đoán gốc, phạt kích thước và phạt entropy; mask lấy mẫu bằng Gumbel-Sigmoid, nhiệt độ giảm từ 5,0 xuống 0,5 trong 40 epoch, lr 0,005, chỉ đặt trên cạnh ứng viên. Khi giải thích, điểm cạnh là $\sigma$(logit) trên embedding của đồ thị đầy đủ (`docs/PHAN_BAO_CAO_PGEXPLAINER_THIEN.md`). Ba thay đổi so với giữa kỳ, đều vì tái lập:
+PGExplainer [3] học một MLP dùng chung, nhận $[z_u\,\|\,z_v\,\|\,z_t]$ (embedding tầng 1 của hai đầu cạnh và nút đích $t$) và cho logit tồn tại của cạnh, đối xứng hóa giữa hai chiều. MLP huấn luyện trên nút thuộc tập train, hàm mất mát gồm cross-entropy giữ lớp dự đoán gốc, phạt kích thước và phạt entropy; mask lấy mẫu bằng Gumbel-Sigmoid, nhiệt độ giảm từ 5,0 xuống 0,5 trong 40 epoch, lr 0,005, chỉ đặt trên cạnh ứng viên. *[Đính chính sau khi nộp 29/11] Trong mã nguồn `src/sna/explainers/pgexplainer.py`, khi không truyền tường minh hệ số phạt, mặc định tự chọn theo kích thước đồ thị ($N<1500$): BA-Shapes dùng `coeff_size = 0,005`, `coeff_ent = 0,05`; Cora dùng `coeff_size = 0,0001`, `coeff_ent = 0,005` (nhỏ hơn 50 lần và 10 lần).* Khi giải thích, điểm cạnh là $\sigma$(logit) trên embedding của đồ thị đầy đủ (`docs/PHAN_BAO_CAO_PGEXPLAINER_THIEN.md`). Ba thay đổi so với giữa kỳ, đều vì tái lập:
 
 - **F1 (seed).** Đặt seed trước khi tạo MLP. Bản giữa kỳ khởi tạo MLP trước khi đặt seed nên hai lượt cùng seed 42 lệch tới 0,885 về điểm cạnh (`docs/GATE0_TAI_LAP_GIUA_KY.md`, A.2).
 - **Huấn luyện tất định** (chế độ tất định của PyTorch, CPU): trước khi sửa, hai lượt cùng seed lệch 0,30 về trọng số MLP; sau sửa, 0,0.
@@ -129,23 +129,27 @@ Mọi script trên đều có trong repo và đã chạy để sinh số liệu 
 
 ### 4.2. Lệnh tái lập
 
-Python 3.12, Linux x86_64, CPU; dữ liệu và 10 checkpoint đã nằm trong Git. Mọi bước chạy **2 luồng** như `configs/protocol_final.yaml` (`torch_threads: 2`); cần đặt `OMP_NUM_THREADS=2 MKL_NUM_THREADS=2` vì PGExplainer rất nhạy với nhiễu số học (Mục 6.4). Lệnh lấy từ mục "Kết quả cuối kỳ và cách chạy lại" của `README.md`:
+Python 3.12, CPU (lượt chính thức tạo 10 checkpoint và T2/T3 trên Linux x86_64; chấm lưới điểm, đánh giá và phân tích chạy trên Windows CPU 2 luồng); dữ liệu và 10 checkpoint đã nằm trong Git. Mọi bước chạy **2 luồng** như `configs/protocol_final.yaml` (`torch_threads: 2`); cần đặt `OMP_NUM_THREADS=2 MKL_NUM_THREADS=2` vì PGExplainer rất nhạy với nhiễu số học (Mục 6.4). Lệnh lấy từ mục "Kết quả cuối kỳ và cách chạy lại" của `README.md`:
 
 ```bash
 export PYTHONPATH=src OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
-# 1. Lưới 5 GNN x 5 seed explainer (mỗi dataset và mỗi seed GNN một lệnh)
+# 1. Lưới 5 GNN x 5 seed explainer (lặp lại cho g=1000..1004 và cả bashapes, cora)
 python scripts/run_explainers.py --dataset bashapes --split test --gnn-seeds 1000 \
   --explainer-seeds 0 1 2 3 4 --methods saliency gnnexplainer pgexplainer \
-  --protocol-saliency --primary-gnn-seed 1000 --gnn-size-loss-mode sum --device cpu --out-dir <thư mục>
+  --protocol-saliency --primary-gnn-seed 1000 --gnn-size-loss-mode sum --device cpu \
+  --out-dir <thư mục> --resume
 python scripts/check_scores.py <thư mục>/bashapes            # phải in PASS
-# 2. Bộ đánh giá (chia theo seed GNN rồi gộp)
+# 2. Bộ đánh giá (chạy --parts-only cho từng g=1000..1004 trước, rồi --aggregate; làm tương tự cho cora)
+python scripts/evaluate.py --dataset bashapes --scores-root <thư mục> --out <eval>/bashapes_test \
+  --gnn-seeds 1000 --parts-only
 python scripts/evaluate.py --dataset bashapes --scores-root <thư mục> --out <eval>/bashapes_test \
   --gnn-seeds 1000 1001 1002 1003 1004 --aggregate
-# 3. Phân tích
+# 3. Phân tích (sau khi đã có cả <eval>/bashapes_test và <eval>/cora_test)
 python scripts/analyze_variance.py --eval-root <eval> --out results/analysis/a2
 python scripts/error_analysis.py --scores <thư mục>/bashapes \
   --t2-t3 results/analysis/a3_t2_t3/t2_t3_by_node.csv --out results/analysis/a3_final
 python scripts/summarize_main_results.py --eval-root <eval> --out results/analysis/main
+python scripts/analyze_ensemble.py --scores-root <thư mục> --eval-root <eval>
 ```
 
 (Lặp lại với `--gnn-seeds 1001…1004` và `--dataset cora`; bước 2 chạy `--parts-only` cho từng seed GNN trước; chi tiết trong README.) Các CSV điểm thô và bảng lớn (khoảng 500 MB) không nằm trên Git mà ở gói `PN2_final_results_20261123.zip` kèm `SHA256SUMS.txt`; `run_log.json` ghi SHA-256 của từng CSV nên kiểm tra được.
@@ -209,12 +213,12 @@ Mỗi ô là trung bình theo nút qua mọi cấu hình $(g,e)$, kèm CI 95% bo
 | Saliency – GNNExplainer | 0,143 | 0,342 |
 | Saliency – PGExplainer | 0,102 | −0,010 |
 | GNNExplainer – PGExplainer | 0,048 | −0,017 |
-| Saliency – Nearest-First | 0,425 | 0,507 |
+| Saliency – Nearest-First | 0,428 *(bản nộp 29/11: 0,425)* | 0,506 *(bản nộp 29/11: 0,507)* |
 | GNNExplainer – Nearest-First | 0,146 | 0,283 |
 | PGExplainer – Nearest-First | 0,066 | −0,013 |
 | Random – Random (mốc ngẫu nhiên) | −0,004 | −0,001 |
 
-*Nguồn: `results/eval/{bashapes,cora}_test/agreement_summary.csv`; $\kappa@5$ xác định ở 140/140 nút BA-Shapes và 86/100 nút Cora.*
+*Nguồn: `results/eval/{bashapes,cora}_test/agreement_summary.csv` và đính chính hậu kiểm cân bằng 5 GNN cho Saliency tại `results/analysis/main/post_submission_saliency_balanced.csv` (tránh gán trọng số 2/6 cho GNN 1000 ở bản nộp 29/11); $\kappa@5$ xác định ở 140/140 nút BA-Shapes và 86/100 nút Cora.*
 
 ### 5.1. So với giữa kỳ
 
@@ -230,7 +234,7 @@ Nearest-First đứng đầu Drop@5 và PGExplainer đứng đầu AUROC trên B
 
 ### 5.2. Đọc kết quả
 
-1. **BA-Shapes, Fidelity.** Về Drop@5, Nearest-First (0,291), GNNExplainer (0,270) và Saliency (0,248) có CI chồng lấn. Hiệu cặp theo nút (tính lại từ `metrics.csv`, bootstrap trên nút, chưa hiệu chỉnh Holm): Nearest-First − GNNExplainer = +0,021 [−0,048; 0,086]; Nearest-First − Saliency = +0,043 [0,017; 0,072]; GNNExplainer − Random = +0,114 [0,081; 0,149]. PGExplainer thấp hơn GNNExplainer 0,085 [0,047; 0,126] và chỉ cao hơn Random 0,029 [0,012; 0,046]. Về Inv@5, GNNExplainer (0,058) và Saliency (0,059) thấp nhất; PGExplainer (0,265) và Random (0,293) xa các phương pháp còn lại.
+1. **BA-Shapes, Fidelity.** Về Drop@5, Nearest-First (0,291), GNNExplainer (0,270) và Saliency (0,248) có CI chồng lấn. Hiệu cặp theo nút (tính lại từ `metrics.csv`, bootstrap trên nút, chưa hiệu chỉnh Holm): Nearest-First − GNNExplainer = +0,021 [−0,048; 0,086]; Nearest-First − Saliency = +0,043 [0,017; 0,072]; GNNExplainer − Random = +0,114 [0,081; 0,149]. PGExplainer thấp hơn GNNExplainer 0,085 [0,047; 0,126] và chỉ cao hơn Random 0,029 [0,012; 0,046]. *[Đính chính hậu kiểm 30/12] Khi áp kiểm định Wilcoxon hai phía + hiệu chỉnh Holm trên 10 cặp Drop@5 mỗi tập (`results/analysis/main/post_submission_wilcoxon_holm_drop5.csv`), các cặp chưa đạt ngưỡng 5% gồm BA-Shapes: NF − Saliency ($p_{\rm holm}=0{,}418$), PG − Random ($0{,}258$), NF − GNNE ($0{,}849$), Sal − GNNE ($0{,}956$); Cora: NF − Random ($0{,}062$), NF − PG ($0{,}148$), Sal − GNNE ($0{,}839$), PG − Random ($0{,}839$).* Về Inv@5, GNNExplainer (0,058) và Saliency (0,059) thấp nhất; PGExplainer (0,265) và Random (0,293) xa các phương pháp còn lại.
 2. **BA-Shapes, khớp motif.** PGExplainer cao nhất ở AUROC, AP và Precision@5, nhưng CI rộng (AUROC [0,652; 0,808]) và chồng lấn với Nearest-First và GNNExplainer; chỉ Saliency và Random nằm hẳn dưới. Precision@5 của mọi phương pháp, kể cả Random (0,463), nằm trong 0,46–0,55 với CI chồng lấn. Nearest-First, không dùng mô hình, đạt AUROC 0,668 cao hơn GNNExplainer (0,631) và Saliency (0,527).
 3. **Cora.** GNNExplainer và Saliency dẫn đầu và không phân biệt được (Drop: +0,006 [−0,017; 0,030]); Nearest-First thấp hơn GNNExplainer 0,041 [0,017; 0,066]. **PGExplainer không khác Random** về Drop (+0,006 [−0,002; 0,014]) và Inv (−0,001 [−0,011; 0,010]). Inv âm của ba phương pháp còn lại cho thấy chỉ giữ top-5 cạnh làm xác suất lớp dự đoán tăng so với đồ thị đầy đủ.
 4. **Biến thiên theo GNN.** SD giữa 5 checkpoint của Drop@5 trên BA-Shapes là 0,005 (NF), 0,006 (PG), 0,010 (Random), 0,018 (GNNExplainer), 0,024 (Saliency); trên Cora 0,006–0,024 (`main_sd_over_gnn_seeds.csv`). Chênh lệch Nearest-First − GNNExplainer (0,021) cỡ SD giữa GNN của GNNExplainer (0,018), nên thứ hạng của hai phương pháp này không vững khi đổi checkpoint. AUROC của PGExplainer có SD giữa GNN lớn nhất (0,075; từ 0,659 đến 0,839). CI bootstrap trên nút không bao hàm nguồn biến thiên này.
@@ -349,7 +353,7 @@ Mẫu số là 208 cặp nút–GNN mâu thuẫn (trừ khi ghi khác).
 | **T2** (mô hình không dựa vào motif) | Xóa toàn bộ cạnh motif 2-hop cho Drop < 0,01 ở **95/208 (45,7%)** nút mâu thuẫn, so với 30/147 (20,4%) nút có AUROC nhưng không mâu thuẫn; Drop trung bình 0,281 so với 0,546 | **Ủng hộ** |
 | **T3** (đặc trưng bậc tĩnh) | Tính lại bậc sau khi xóa: Drop của xóa 1-hop tăng 0,274 → 0,521 (+0,248); xóa motif 0,281 → 0,303 (+0,021). Hiệu ứng có ở mọi nhóm nút | Ủng hộ như tính chất của metric, **không đặc thù cho mâu thuẫn** |
 | **T1** (cạnh 1-hop) | Tỷ lệ 1-hop trong top-5 của phương pháp thắng Drop@5 là 0,531, của phương pháp thắng AUROC là 0,537 (77 nút lớn hơn, 59 bằng, 72 nhỏ hơn) | **Không ủng hộ** |
-| **T4** (điểm hòa) | Khoảng cách điểm 5–6 bằng 0 ở 126/208 nút (PGExplainer) và 208/208 (Nearest-First); biên độ Drop@5 qua 5 seed phá hòa > 0,10 ở 199/1.040 lượt PGExplainer (19%), lớn nhất 0,999. Người thắng cấp cấu hình không đổi | Ủng hộ một phần: nhiễu từng nút, không tạo mâu thuẫn cấp cấu hình |
+| **T4** (điểm hòa) | Khoảng cách điểm 5–6 bằng 0 ở 126/208 nút (tính trên ít nhất 1/5 seed PGExplainer; theo từng lượt là 300/1.040 = 28,8% ở nhóm mâu thuẫn và 661/3.500 = 18,9% toàn tập) và 208/208 (Nearest-First); biên độ Drop@5 qua 5 seed phá hòa > 0,10 ở 199/1.040 lượt PGExplainer (19%), lớn nhất 0,999. Người thắng cấp cấu hình không đổi | Ủng hộ một phần: nhiễu từng nút, không tạo mâu thuẫn cấp cấu hình |
 | **T5** (Fidelity âm) | Lượt có Drop@5 < 0 của PGExplainer: 1.849/5.200 (35,6%) trong nhóm mâu thuẫn, 38,4% trên toàn bộ; Saliency 25,0%, Nearest-First 25,7%, GNNExplainer 6,7% (nhóm mâu thuẫn) | Ủng hộ một phần |
 
 - **T2 là cơ chế mạnh nhất.** 95 nút Drop < 0,01 gồm 45 nút lớp dự đoán 0 (xác suất gốc ≥ 0,99, bão hòa) và 50 nút lớp 2, ở đó xóa motif làm **tăng** xác suất (Drop trung bình −0,132). Trong các nút mâu thuẫn mà phương pháp thắng AUROC có Drop@5 < 0,10, **89/90** nút thuộc nhóm 95 này. Ở 113/208 nút còn lại, mô hình có dựa vào motif và phương pháp thắng AUROC hầu như cũng có Drop@5 ≥ 0,10 (1 ngoại lệ): hai metric chỉ chọn người thắng khác nhau trong số các phương pháp đều khá, và **không cơ chế T1–T5 nào giải thích**.
@@ -359,9 +363,9 @@ Mẫu số là 208 cặp nút–GNN mâu thuẫn (trừ khi ghi khác).
 
 ### 7.4. Case study
 
-Chọn theo quy tắc định trước: GNN seed 1000, góc phần tư theo PGExplainer ở (0,10; 0,75), lấy nút gần trung vị của mỗi góc (không chọn nút đẹp nhất): 665 (Q1), 596 (Q2), 342 (Q3), 106 (Q4); thêm 389, 535, 528 ở `docs/figures/final/`. Hình dùng explainer seed 0 và phá hòa 0.
+Chọn theo quy tắc định trước: GNN seed 1000, góc phần tư theo PGExplainer ở (0,10; 0,75), lấy nút gần trung vị của mỗi góc (không chọn nút đẹp nhất): 665 (Q1), 596 (Q2), 342 (Q3), 106 (Q4); thêm 389, 535, 528 ở `docs/figures/final/`. **Lưu ý tổng hợp [đính chính 30/12]:** hình vẽ minh họa 1 lượt đơn (`explainer seed 0`, phá hòa `0`), trong khi **Bảng 7.4** báo trung bình qua 25 lượt (5 seed explainer × 5 seed phá hòa tại GNN 1000; nguồn `case_metrics.csv`).
 
-**Bảng 7.4.**
+**Bảng 7.4.** (Trung bình qua 5 seed explainer × 5 seed phá hòa tại GNN 1000.)
 
 | Nút | Bậc, xác suất gốc | Góc | Drop@5: Sal / GNNE / PG / NF | AUROC: Sal / GNNE / PG / NF |
 |---|---|:-:|---|---|
@@ -378,7 +382,7 @@ Chọn theo quy tắc định trước: GNN seed 1000, góc phần tư theo PGEx
 
 *Hình 7.2. Node 342 (Q3): PGExplainer chọn đúng motif nhưng Drop âm. Hai nút còn lại, 596 (Q2) và 106 (Q4), ở Phụ lục A (Hình A.1, A.2).*
 
-**Node 665.** Top-5 của Saliency, GNNExplainer và Nearest-First chứa cả 4 cạnh trực tiếp, cô lập nút: xác suất xuống 0,000–0,087 rồi **tăng lại 0,491 ở $k=4$**, nên Drop@5 chỉ 0,212; PGExplainer chừa lại một cạnh trực tiếp nên Drop@5 là 0,480. Đường Fidelity theo $k$ không đơn điệu, nên so Drop@5 phụ thuộc vào việc top-5 có cô lập nút hay không. **Node 342.** PGExplainer chọn 5 cạnh motif (Precision@5 0,96, AUROC 0,867) nhưng Drop@5 = −0,033; xóa toàn bộ 6 cạnh motif cho Drop −0,072 (xác suất lớp 2 tăng từ 0,928 lên 1,000). GNNExplainer có Drop@5 = 0,928 dù AUROC chỉ 0,467, kết quả của một tổ hợp cạnh cụ thể chứ không phải bằng chứng tìm ra motif. Nút này minh họa T2 và T5; node 692 của hình giữa kỳ (lớp 2, Drop −0,0966) cùng kiểu. **Node 596.** Bốn phương pháp có Drop@5 trong 0,525–0,529 nhưng AUROC từ 0,000 đến 0,750: nút bậc 3 nên $k=5$ phủ cả cạnh trực tiếp, kết quả bằng xóa toàn bộ 1-hop (Hình A.1), nên Fidelity không phân biệt phương pháp còn AUROC thì có. Quan sát bổ sung này không đặc thù cho mâu thuẫn ($k=5\ge$ bậc ở 94/140 nút test; 163/208 nút mâu thuẫn so với 117/147 nút không mâu thuẫn). **Node 106.** Xác suất gốc 1,000; xóa top-5 của mọi phương pháp, kể cả toàn bộ motif, không đổi xác suất, trong khi AUROC từ 0,005 đến 0,756: kiểu nút lớp 0 bão hòa của T2 (Hình A.2).
+**Node 665.** Top-5 của Saliency, GNNExplainer và Nearest-First chứa cả 4 cạnh trực tiếp, cô lập nút: xác suất xuống 0,000–0,087 rồi **tăng lại 0,491 ở $k=4$**, nên Drop@5 chỉ 0,212; PGExplainer chừa lại một cạnh trực tiếp nên trên lượt minh họa (`seed 0`, Hình 7.1) Drop@5 đạt 0,636 (trung bình 25 lượt trong Bảng 7.4 là 0,480). Đường Fidelity theo $k$ không đơn điệu, nên so Drop@5 phụ thuộc vào việc top-5 có cô lập nút hay không. **Node 342.** Ở lượt minh họa (`seed 0`, Hình 7.2), PGExplainer chọn đúng 5/5 cạnh motif (`Precision@5 = 1,00`, `Drop@5 = −0,072`); trung bình qua 25 lượt tại checkpoint 1000 (Bảng 7.4), Precision@5 đạt 0,96, AUROC 0,867 và Drop@5 = −0,033; xóa toàn bộ 6 cạnh motif cho Drop −0,072 (xác suất lớp 2 tăng từ 0,928 lên 1,000). GNNExplainer có Drop@5 = 0,928 dù AUROC chỉ 0,467, kết quả của một tổ hợp cạnh cụ thể chứ không phải bằng chứng tìm ra motif. Nút này minh họa T2 và T5; node 692 của hình giữa kỳ (lớp 2, Drop −0,0966) cùng kiểu. **Node 596.** Bốn phương pháp có Drop@5 trong 0,525–0,529 nhưng AUROC từ 0,000 đến 0,750: nút bậc 3 nên $k=5$ phủ cả cạnh trực tiếp, kết quả bằng xóa toàn bộ 1-hop (Hình A.1), nên Fidelity không phân biệt phương pháp còn AUROC thì có. Quan sát bổ sung này không đặc thù cho mâu thuẫn ($k=5\ge$ bậc ở 94/140 nút test; 163/208 nút mâu thuẫn so với 117/147 nút không mâu thuẫn). **Node 106.** Xác suất gốc 1,000; xóa top-5 của mọi phương pháp, kể cả toàn bộ motif, không đổi xác suất, trong khi AUROC từ 0,005 đến 0,756: kiểu nút lớp 0 bão hòa của T2 (Hình A.2).
 
 ### 7.5. Kết luận và giới hạn
 
@@ -394,7 +398,7 @@ Chọn theo quy tắc định trước: GNN seed 1000, góc phần tư theo PGEx
 
 Với mỗi cặp (GNN $g$, nút $v$), D1 lấy trung bình *thứ hạng* của cạnh qua 5 seed explainer rồi cắt top-$k$; D1 không cần chạy thêm explainer. Giả thuyết: gộp seed giảm nhiễu nên giải thích ổn định hơn và có thể tốt hơn. Bằng chứng gián tiếp từ Bảng 6.2: $D_{\rm between\_avg}-D_{\rm between}$ chỉ có ý nghĩa ở một cặp (Saliency – GNNExplainer, BA-Shapes, +0,037); năm cặp còn lại có CI chứa 0 và mọi $D_{\rm between\_avg}$ của cặp có PGExplainer ≤ 0,098. Vì vậy gộp seed không kéo hai phương pháp lại gần nhau.
 
-**Bảng 8.1.** D1 so với trung bình các seed đơn ($k=5$; CI 95% bootstrap trên nút; $p$ Holm trong từng dataset × budget; `results/analysis/d1/d1_vs_single_seed.csv`).
+**Bảng 8.1.** D1 so với trung bình các seed đơn ($k=5$, trích 9/14 so sánh chính; bảng đủ 14 so sánh gồm cả Inv@5 ở Cora và AP/Precision@5 của GNNExplainer xem `results/analysis/d1/d1_vs_single_seed.csv`; CI 95% bootstrap trên nút; $p$ Holm trong từng dataset × budget).
 
 | Dataset | Phương pháp | Metric | D1 | Seed đơn (TB) | Hiệu [CI 95%] | $p$ (Holm) |
 |---|---|---|---:|---:|---|---:|
@@ -426,7 +430,7 @@ B1 (BA-Shapes đặc trưng hằng với GCN 3 lớp), B2 (GAT 2 lớp) và B3 (
 
 **Phương pháp giải thích.** (8) *Siêu tham số explainer không tinh chỉnh* (giữ như giữa kỳ, không chỉnh trên tập test); PGExplainer chưa tinh chỉnh và trên Cora không khác Random, nên báo cáo không kết luận gì về mức tốt nhất có thể của nó. (9) *Size-loss `sum` của GNNExplainer* là quyết định đã chốt (Mục 3.4); nếu đổi về `mean` phải chạy lại, và kết quả Cora sẽ đổi nhiều hơn BA-Shapes ($\kappa@5$ giữa hai công thức 0,208 so với 0,908 trên 20 nút validation). (10) *PGExplainer rất nhạy nhiễu số học*: chỉ tái lập chính xác khi giữ nguyên cấu hình CPU kể cả số luồng (Mục 4.3, 6.4); kết luận về PGExplainer gắn với cấu hình 2 luồng. (11) *Điểm hòa*: PGExplainer hòa ở điểm 5–6 ở 18,9% cặp; Nearest-First 75,7% (chỉ hai mức); Saliency 11,9%; nhóm đo độ nhạy bằng 5 seed phá hòa, không loại bỏ nguồn bất định này.
 
-**Đánh giá và tái lập.** (12) Fidelity tính trên đồ thị con 3-hop quanh nút đích, tương đương toàn đồ thị với sai khác cỡ $10^{-7}$ với GCN 2 lớp (ghi trong `src/sna/evaluation/core.py` và `manifest.json`); chưa đo lại trên từng nút test. (13) *Xóa cạnh có thể ra ngoài phân phối* [11]: ở $k=5$, Drop < 0 chiếm 19–20% số lượt của Saliency, GNNExplainer, Nearest-First và 38,4% của PGExplainer trên BA-Shapes (`a3_2_mechanisms.csv`); nhóm giữ nguyên giá trị âm. Motif AUROC đo độ khớp với motif do người thiết kế, không bảo đảm mô hình dựa vào motif [8]. (14) *Không dùng GPU*; không biết kết quả có đổi trên GPU hay không. (15) *Tái lập giữa máy*: train lại không cho cùng SHA-256 (mốc là hash `.pt`, 10 checkpoint nằm trong Git); chưa kiểm tra tính tất định giữa hệ điều hành hoặc phiên bản thư viện (checkpoint do PN1 tạo trên Python 3.12.14, torch 2.15.0+cpu; lượt PGExplainer đầu tiên chạy trên Windows, Python 3.12.10).
+**Đánh giá và tái lập.** (12) Fidelity tính trên đồ thị con 3-hop quanh nút đích, tương đương toàn đồ thị với sai khác cỡ $10^{-7}$ với GCN 2 lớp (cài đặt `LocalGraph` trong `src/sna/evaluation/runner_v2.py` và ghi trong `manifest.json`); chưa đo lại trên từng nút test. (13) *Xóa cạnh có thể ra ngoài phân phối* [11]: ở $k=5$, Drop < 0 chiếm 19–20% số lượt của Saliency, GNNExplainer, Nearest-First và 38,4% của PGExplainer trên BA-Shapes (`a3_2_mechanisms.csv`); nhóm giữ nguyên giá trị âm. Motif AUROC đo độ khớp với motif do người thiết kế, không bảo đảm mô hình dựa vào motif [8]. (14) *Không dùng GPU*; không biết kết quả có đổi trên GPU hay không. (15) *Tái lập giữa máy*: train lại không cho cùng SHA-256 (mốc là hash `.pt`, 10 checkpoint nằm trong Git); chưa kiểm tra tính tất định giữa hệ điều hành hoặc phiên bản thư viện (checkpoint do PN1 tạo trên Python 3.12.14, torch 2.15.0+cpu; lượt PGExplainer đầu tiên chạy trên Windows, Python 3.12.10).
 
 ### 9.2. Kết luận
 
@@ -454,15 +458,15 @@ B1 (BA-Shapes đặc trưng hằng với GCN 3 lớp), B2 (GAT 2 lớp) và B3 (
 
 [6] F. Baldassarre, H. Azizpour. *Explainability Techniques for Graph Convolutional Networks.* ICML 2019 Workshop on Learning and Reasoning with Graph-Structured Data. arXiv:1905.13686.
 
-[7] S. Krishna, T. Han, A. Gu, S. Wu, S. Jabbari, H. Lakkaraju. *The Disagreement Problem in Explainable Machine Learning: A Practitioner's Perspective.* Transactions on Machine Learning Research (TMLR). arXiv:2202.01602.
+[7] S. Krishna, T. Han, A. Gu, S. Wu, S. Jabbari, H. Lakkaraju. *The Disagreement Problem in Explainable Machine Learning: A Practitioner's Perspective.* Transactions on Machine Learning Research (TMLR), 2024. arXiv:2202.01602.
 
-[8] M. Faber, A. K. Moghaddam, R. Wattenhofer. *When Comparing to Ground Truth is Wrong: On Evaluating GNN Explanation Methods.* KDD 2021.
+[8] L. Faber, A. K. Moghaddam, R. Wattenhofer. *When Comparing to Ground Truth is Wrong: On Evaluating GNN Explanation Methods.* KDD 2021.
 
 [9] K. Amara, R. Ying, Z. Zhang, Z. Han, Y. Shan, U. Brandes, S. Schemm, C. Zhang. *GraphFramEx: Towards Systematic Evaluation of Explainability Methods for Graph Neural Networks.* Learning on Graphs Conference (LoG) 2022. arXiv:2206.09677.
 
 [10] M. Kosan, S. Verma, B. Armgaan, K. Pahwa, A. Singh, S. Medya, S. Ranu. *GNNX-BENCH: Unravelling the Utility of Perturbation-based GNN Explainers through In-depth Benchmarking.* ICLR 2024. arXiv:2310.01794.
 
-[11] K. Amara, M. El-Assady, R. Ying. *GInX-Eval: Towards In-Distribution Evaluation of Graph Neural Network Explanations.* arXiv:2309.16223, 2023.
+[11] K. Amara, M. El-Assady, R. Ying. *GInX-Eval: Towards In-Distribution Evaluation of Graph Neural Network Explanations.* NeurIPS 2023 Workshop on XAI in Action (XAIA). arXiv:2309.16223, 2023.
 
 ## Phụ lục A. Bảng bổ sung
 
@@ -501,12 +505,12 @@ B1 (BA-Shapes đặc trưng hằng với GCN 3 lớp), B2 (GAT 2 lớp) và B3 (
 
 Do hiệu ứng $m\le k$ (Mục 5), bảng không nên đọc như đường cong đơn điệu theo $k$.
 
-**Bảng A.3. SD của Drop@5 theo seed explainer so với chênh lệch giữa phương pháp** (`results/analysis/a2/a2_3_fid_sd_vs_method_diff.csv`).
+**Bảng A.3. SD của Drop@5 theo seed explainer so với chênh lệch giữa phương pháp** (`results/analysis/a2/a2_3_fid_sd_vs_method_diff.csv`; các số đã cân bằng 5 GNN cho Saliency xem `results/analysis/main/post_submission_saliency_balanced.csv`).
 
 | Dataset | SD: Sal / GNNE / PG | Chênh Sal–GNNE | Chênh Sal–PG | Chênh GNNE–PG | Nút có SD(PG) > chênh GNNE–PG |
 |---|---|---:|---:|---:|---:|
-| BA-Shapes (140) | 0 / 0,011 / 0,045 | 0,183 | 0,125 | 0,099 | 42,1% |
-| Cora (100) | 0 / 0,019 / 0,013 | 0,080 | 0,109 | 0,083 | 8,0% |
+| BA-Shapes (140) | 0 / 0,011 / 0,045 | 0,181 *(bản nộp 29/11: 0,183)* | 0,122 *(bản nộp 29/11: 0,125)* | 0,099 | 42,1% |
+| Cora (100) | 0 / 0,019 / 0,013 | 0,076 *(bản nộp 29/11: 0,080)* | 0,105 *(bản nộp 29/11: 0,109)* | 0,083 | 8,0% |
 
 **Bảng A.4. Can thiệp T2/T3 theo GNN seed** (`results/analysis/a3_t2_t3/t2_t3_summary.csv`; 140 nút; Drop với bậc cố định và bậc tính lại).
 
@@ -531,3 +535,12 @@ Do hiệu ứng $m\le k$ (Mục 5), bảng không nên đọc như đường con
 ## Phụ lục B. Hỏi–đáp phản biện
 
 Phần hỏi–đáp chuẩn bị cho buổi bảo vệ nằm ở `docs/PHU_LUC_HOI_DAP_PHAN_BIEN.md` (không đưa vào bản nộp để giữ độ dài).
+
+## Phụ lục C. Ghi nhận đính chính hậu kiểm sau khi nộp (30/12/2026)
+
+Các tệp đã nộp ngày 29/11/2026 trong `submission_midterm2/` được giữ nguyên để khớp bản giảng viên đang lưu giữ. Mọi đính chính hậu kiểm dưới đây không thay đổi kết luận chính và không cần chạy lại lưới 5×5 (tái tạo bằng `python scripts/export_post_submission_errata.py`):
+
+1. **Cân bằng trọng số 5 GNN cho Saliency (`post_submission_saliency_balanced.csv`):** Bảng 5.1a/b đã cân bằng đúng (`0,248` / `0,074`); các bảng từng gán trọng số 2/6 cho GNN 1000 được đính chính tại Bảng 5.2 (`0,428` / `0,506`) và Bảng A.3 (`0,181 / 0,122` trên BA-Shapes; `0,076 / 0,105` trên Cora).
+2. **Kiểm định Wilcoxon + Holm cho Mục 5.2 (`post_submission_wilcoxon_holm_drop5.csv`):** Bổ sung đủ 10 cặp Drop@5 mỗi dataset theo quy ước Mục 3.8.
+3. **Bổ sung minh bạch thiết lập & tổng hợp:** Công bố đặc trưng BA-Shapes `[deg, √deg, 1..1]` (Mục 3.1), hệ số phạt PGExplainer `0,005/0,05` vs `0,0001/0,005` (Mục 3.5), phân biệt hình `seed 0` với bảng trung bình 25 lượt (Mục 7.4), cách đếm T4 (Mục 7.3), ký hiệu Saliency `$g_{u\to u'}$` (Mục 3.3), `L. Faber` (`[8]`) và năm `2024` (`[7]`).
+4. **Truy xuất 5 commit thí nghiệm:** Xem hướng dẫn `git fetch` theo SHA đầy đủ tại `docs/CHANGELOG_PROTOCOL.md`.

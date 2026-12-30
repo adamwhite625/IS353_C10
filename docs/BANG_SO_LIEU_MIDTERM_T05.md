@@ -1,5 +1,7 @@
 # BẢNG SỐ LIỆU BÀN GIAO KẾT QUẢ ĐÁNH GIÁ GIỮA KỲ (MIDTERM) - GROUP 09
 
+> **Lưu ý lưu trữ (30/12/2026):** Đây là tư liệu lịch sử giai đoạn Giữa kỳ T05 (19/10/2026). Số liệu giữa kỳ chính thức xem [BANG_SO_LIEU_MIDTERM_T06_DUC_KHA.md](BANG_SO_LIEU_MIDTERM_T06_DUC_KHA.md); số liệu cuối kỳ xem [BAO_CAO_CUOI_KY.md](BAO_CAO_CUOI_KY.md).
+
 > **Môn học:** Social Network Analysis (SNA) - UIT 2026  
 > **Giảng viên hướng dẫn:** TS. Trần Hưng Nghiệp  
 > **Đề tài:** C.10. Making Graph Machine Learning Models Explainable  
@@ -15,14 +17,13 @@
 Toàn bộ quá trình chạy thực nghiệm đã được chuẩn hóa và đồng bộ giữa Nguyễn Hải Thiện (PGExplainer) và Nguyễn Trọng Khôi (Saliency, GNNExplainer, Baselines):
 
 1. **File điểm cạnh chuẩn bàn giao:**
-   - [`edge_scores.csv`](file:///c:/Users/Nguyen%20Trong%20Khoi/Downloads/MXH/edge_scores.csv) (12,528 dòng: 3 phương pháp chính PGExplainer, GNNExplainer, Saliency).
-   - Bản sao lưu tại repo của Thiện: [`repos/IS353_C10/notebooks/01_midterm/edge_scores.csv`](file:///c:/Users/Nguyen%20Trong%20Khoi/Downloads/MXH/repos/IS353_C10/notebooks/01_midterm/edge_scores.csv).
+   - [`notebooks/01_midterm/edge_scores.csv`](../notebooks/01_midterm/edge_scores.csv) (12,528 dòng: 3 phương pháp chính PGExplainer, GNNExplainer, Saliency).
 2. **File điểm kèm Baselines (Random & Nearest-First):**
-   - [`edge_scores_with_baselines.csv`](file:///c:/Users/Nguyen%20Trong%20Khoi/Downloads/MXH/edge_scores_with_baselines.csv) (20,880 dòng).
+   - `edge_scores_with_baselines.csv` (20,880 dòng, gói bàn giao giữa kỳ trên Google Drive).
 3. **File điểm riêng của Khôi:**
-   - [`scores_khoi.csv`](file:///c:/Users/Nguyen%20Trong%20Khoi/Downloads/MXH/scores_khoi.csv) (8,352 dòng).
-4. **File số liệu thống kê JSON:**
-   - [`midterm_metrics_summary.json`](file:///c:/Users/Nguyen%20Trong%20Khoi/Downloads/MXH/docs/reports/midterm_metrics_summary.json).
+   - `scores_khoi.csv` (8,352 dòng, gói bàn giao giữa kỳ; xem kiểm tra tái lập tại [GATE0_TAI_LAP_GIUA_KY.md](GATE0_TAI_LAP_GIUA_KY.md)).
+4. **File số liệu thống kê tổng hợp:**
+   - Xem kết quả đánh giá T06 lưu trong repo tại [`notebooks/05_duc_kha_evaluation/results/summary.csv`](../notebooks/05_duc_kha_evaluation/results/summary.csv).
 
 ---
 
@@ -89,9 +90,9 @@ Toàn bộ số liệu dưới đây được tính trực tiếp trên 40 node 
 ## 3. Hướng dẫn sử dụng cho Nhóm 3 (Làm Slides & Báo cáo)
 
 1. **Vẽ biểu đồ so sánh Fidelity và Motif-AUC:**
-   - Dùng dữ liệu từ file [`midterm_metrics_summary.json`](file:///c:/Users/Nguyen%20Trong%20Khoi/Downloads/MXH/docs/reports/midterm_metrics_summary.json) để vẽ biểu đồ thanh (bar plot) có error bars ($\pm \sigma$) cho slide thuyết trình.
+   - Dùng dữ liệu tổng hợp T06 tại [`notebooks/05_duc_kha_evaluation/results/summary.csv`](../notebooks/05_duc_kha_evaluation/results/summary.csv) để vẽ biểu đồ thanh (bar plot) có error bars ($\pm \sigma$) cho slide thuyết trình.
 2. **Minh họa trực quan Subgraph Motif:**
-   - Nhóm 3 có thể lấy các đồ thị con minh họa đã xuất tại thư mục: [`repos/IS353_C10/notebooks/01_midterm/figures/`](file:///c:/Users/Nguyen%20Trong%20Khoi/Downloads/MXH/repos/IS353_C10/notebooks/01_midterm/figures/) để đưa vào slide.
+   - Nhóm 3 có thể lấy các đồ thị con minh họa đã xuất tại thư mục: [`notebooks/01_midterm/figures/`](../notebooks/01_midterm/figures/) để đưa vào slide.
 3. **Nội dung kết luận báo cáo giữa kỳ:**
    - Nhóm 2 đã hoàn thành 100% khối lượng công việc được giao trong bảng kế hoạch (T02, T04, T05).
    - Code và dữ liệu hoàn toàn sạch, tuân thủ nguyên tắc Zero-Mockup và Anti-Leakage của TS. Trần Hùng Nghiệp.
