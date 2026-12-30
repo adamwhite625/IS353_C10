@@ -25,7 +25,7 @@ def load_gcn_checkpoint(
         hidden_dim=ck["hidden"],
         out_dim=ck["n_classes"],
         dropout=ck.get("dropout", 0.0)
-    )
+    ).to(device)
     model.load_state_dict(ck["state_dict"])
     model.eval()
 

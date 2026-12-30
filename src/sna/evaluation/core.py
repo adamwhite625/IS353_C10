@@ -150,7 +150,7 @@ def fidelity_selected(model, data, node_id, target_class, pairs, selected, orig_
     top = max([int(endpoints.max()) if endpoints.size else 0] + [max(p) for p in chosen] + [0])
     base = top + 2
     edge_keys = np.minimum(endpoints[0], endpoints[1]).astype(np.int64) * base + np.maximum(endpoints[0], endpoints[1])
-    chosen_keys = np.array([u * base + v for u, v in chosen if u <= v], dtype=np.int64)
+    chosen_keys = np.array([min(u, v) * base + max(u, v) for u, v in chosen], dtype=np.int64)
     selected_mask = torch.from_numpy(np.isin(edge_keys, chosen_keys)).to(device=device, dtype=torch.bool)
     loops = edges[0] == edges[1]
     def probability(e):

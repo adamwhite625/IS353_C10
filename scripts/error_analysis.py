@@ -28,6 +28,18 @@ KEY = ["gnn_seed", "node_id", "checkpoint_sha256"]
 MAIN = ["fid_drop", "roc_auc"]
 
 
+def resolve_fixed_seed(checkpoints_dir, cfg, seeds):
+    """Resolve the dataset's fixed GNN seed from selection.json (if present) or protocol fallback."""
+    if checkpoints_dir is not None:
+        sel_path = Path(checkpoints_dir) / "selection.json"
+        if sel_path.is_file():
+            sel = json.loads(sel_path.read_text(encoding="utf-8"))
+            fixed = sel.get("fixed_seed")
+            if fixed is not None and int(fixed) in seeds:
+                return int(fixed)
+    return cfg["fixed_gnn_seed"] if cfg["fixed_gnn_seed"] in seeds else seeds[0]
+
+
 def load_inputs(args, cfg):
     methods = ("saliency", "pgexplainer") if args.saliency_scores else METHODS[:3]
     if args.midterm:
@@ -58,10 +70,12 @@ def load_inputs(args, cfg):
         if node_info["data_sha256"] != data_digest:
             raise ValueError("Test node list has a different data hash")
         selection_path = args.checkpoints / "selection.json"
-        seeds = json.loads(selection_path.read_text(encoding="utf-8"))["selected_seeds"]
+        selection = json.loads(selection_path.read_text(encoding="utf-8"))
+        seeds = selection["selected_seeds"]
+        fixed_seed = resolve_fixed_seed(args.checkpoints, cfg, seeds)
         explainer_seeds = cfg["explainer_seeds"]
         expected = {(g, m, e) for g in seeds for m in methods
-                    for e in (([0, 1] if g == cfg["fixed_gnn_seed"] else [0])
+                    for e in (([0, 1] if g == fixed_seed else [0])
                               if m == "saliency" else explainer_seeds)}
         score_root = args.scores or Path("results/scores/bashapes")
         checkpoints = {g: args.checkpoints / f"gcn_s{g}.pt" for g in seeds}
@@ -133,6 +147,7 @@ def historical_interventions(model, data, node, target, pairs, motif, original):
 
 def compute(args, cfg, loaded):
     data, data_path, nodes, seeds, _, checkpoints, raw, _, methods = loaded
+    fixed_seed = seeds[0] if args.midterm else resolve_fixed_seed(getattr(args, "checkpoints", None), cfg, seeds)
     edges, x, y = data["edge_index"], data["x"], data["y"]
     degree = torch.bincount(edges[0], minlength=len(x))
     motif = {tuple(sorted(edge)) for edge, hit in zip(edges.T.tolist(), data["gt_edge_mask"]) if hit}
@@ -170,7 +185,7 @@ def compute(args, cfg, loaded):
             for method in methods[:-1]:
                 e_list = ([42] if args.midterm else cfg["explainer_seeds"])
                 if not args.midterm and method == "saliency":
-                    e_list = [0, 1] if g == cfg["fixed_gnn_seed"] else [0]
+                    e_list = [0, 1] if g == fixed_seed else [0]
                 for e in e_list:
                     frame = groups.get_group((g, node, method, e)).sort_values(["u", "v"])
                     if (list(zip(frame.u, frame.v)) != pairs or frame.edge_id.duplicated().any()
@@ -208,7 +223,7 @@ def compute(args, cfg, loaded):
                     fidelity = evaluate(chosen)
                     rows.append({**base, "tie_seed": tie, **fidelity, "roc_auc": gt["roc_auc"],
                                  "average_precision": gt["average_precision"], "auc_reason": gt["auc_reason"],
-                                 "precision_at_5": membership[chosen].sum() / 5,
+                                 "precision_at_5": membership[chosen].sum() / max(len(chosen), 1),
                                  "one_hop_count": direct, "one_hop_fraction": direct / len(chosen),
                                  "tied_fraction": counts[counts > 1].sum() / len(score),
                                  "gap_5_6": gap, "candidates": len(score), "motif_edges": gt["gt_positives"],
@@ -400,9 +415,12 @@ def run(args):
     if not args.midterm:
         partner_manifest = args.t2_t3.with_name("manifest.json")
         manifest = json.loads(partner_manifest.read_text(encoding="utf-8"))
+        node_bytes = args.nodes.read_bytes().replace(b"\r\n", b"\n")
+        node_hashes = {hashlib.sha256(blob).hexdigest()
+                       for blob in (node_bytes, node_bytes.replace(b"\n", b"\r\n"))}
         if (manifest["outputs"][args.t2_t3.name] != sha256(args.t2_t3)
                 or manifest["data_sha256"] != sha256(args.data)
-                or manifest["nodes_sha256"] != sha256(args.nodes)):
+                or manifest["nodes_sha256"] not in node_hashes):
             raise ValueError("T2/T3 provenance mismatch")
         partner = pd.read_csv(args.t2_t3)
         inputs.extend([args.t2_t3, partner_manifest])
@@ -414,7 +432,7 @@ def run(args):
             map(tuple, conflicts[KEY].to_numpy())):
         raise ValueError("T2/T3 checkpoint/node keys differ from A3")
     mechanisms_table, ties, negative, partner = mechanisms(rows, node, conflicts, partner)
-    case_seed = seeds[0] if args.midterm else cfg["fixed_gnn_seed"]
+    case_seed = seeds[0] if args.midterm else resolve_fixed_seed(args.checkpoints, cfg, seeds)
     historical = cfg["error_analysis"]["historical_node"]
     cases = [historical] if args.midterm else [] if args.saliency_scores else choose_cases(quadrants, case_seed)
     if args.saliency_scores:

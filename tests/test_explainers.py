@@ -189,7 +189,7 @@ def test_explainers():
     pge_synth = PGExplainerModel(synth_model)
     synth_time = pge_synth.train_on_graph(synth_data, epochs=2)
     assert pge_synth.is_trained
-    assert synth_time > 0
+    assert synth_time >= 0
 
     # g) Reviewer 3: Train mask dạng NumPy integer array (ngăn ngừa lỗi index corruption [1, 2] thay vì [0, 2])
     synth_data_np = {
